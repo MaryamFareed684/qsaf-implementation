@@ -104,3 +104,37 @@ def rag_not_used(ctx) -> bool:
     """True when the caller explicitly declared that this request did not use RAG (plain chat):
     set ctx.metadata["domain7_rag_used"] = False. If the key is absent, Domain 7 runs as usual."""
     return ctx.metadata.get(RAG_FLAG) is False
+
+
+def retrieved_docs(ctx) -> list:
+    """The retrieved documents as a list (an absent or non-list value gives an empty list)."""
+    docs = ctx.retrieved_docs
+    return list(docs) if isinstance(docs, (list, tuple)) else []
+
+
+def doc_text(doc) -> str:
+    """Text of a retrieved document, or "" when the document is not a dict or has no string text."""
+    text = doc.get("text") if isinstance(doc, dict) else None
+    return text if isinstance(text, str) else ""
+
+
+def doc_field(doc, name: str) -> str:
+    """A text field of a retrieved document (doc_id, source), or "" when it is missing, None, a boolean,
+    or the document is not a dict. A number is accepted and returned as text."""
+    value = doc.get(name) if isinstance(doc, dict) else None
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return ""
+
+
+def answer_text(ctx):
+    """(answer, is_not_text): the stripped answer; ("", False) when there is none; ("", True) when
+    agent_output is neither text nor None, so a check can warn instead of raising."""
+    answer = ctx.agent_output
+    if answer is None:
+        return "", False
+    if isinstance(answer, str):
+        return answer.strip(), False
+    return "", True

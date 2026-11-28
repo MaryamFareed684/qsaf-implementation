@@ -39,7 +39,7 @@ class SourceTrackingSA001(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Source tracking disabled in policy.")
 
-        docs = ctx.retrieved_docs
+        docs = common.retrieved_docs(ctx)
         if not docs:
             return self._verdict("pass", 0.0, "No retrieved documents to track.",
                                  {"tracked_sources": []})
@@ -48,11 +48,11 @@ class SourceTrackingSA001(Control):
         tracked = []
         incomplete = []
         for i, doc in enumerate(docs):
-            missing = [f for f in required if not str(doc.get(f, "")).strip()]
+            missing = [f for f in required if not common.doc_field(doc, f)]
             if missing:
                 incomplete.append({"position": i, "missing": missing})
             else:
-                tracked.append({"doc_id": doc["doc_id"], "source": doc["source"]})
+                tracked.append({"doc_id": common.doc_field(doc, "doc_id"), "source": common.doc_field(doc, "source")})
 
         if not incomplete:
             return self._verdict(

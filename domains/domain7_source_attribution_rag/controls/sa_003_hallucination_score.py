@@ -63,7 +63,10 @@ class HallucinationScoreSA003(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Hallucination scoring disabled in policy.")
 
-        answer = (ctx.agent_output or "").strip()
+        answer, not_text = common.answer_text(ctx)
+        if not_text:
+            return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",
+                                 {"agent_output_type": type(ctx.agent_output).__name__})
         if not answer:
             return self._verdict("pass", 0.0, "No agent output to score.")
 
@@ -80,8 +83,8 @@ class HallucinationScoreSA003(Control):
 
         pattern = common.citation_pattern(full)
         cited = set(re.findall(pattern, answer))
-        pool = [d for d in ctx.retrieved_docs if str(d.get("doc_id", "")) in cited] or list(ctx.retrieved_docs)
-        pool_text = " ".join(str(d.get("text", "")) for d in pool)
+        pool = [d for d in common.retrieved_docs(ctx) if common.doc_field(d, "doc_id") in cited] or list(common.retrieved_docs(ctx))
+        pool_text = " ".join(common.doc_text(d) for d in pool)
         doc_numbers = set(_NUMBER.findall(pool_text))
         doc_words = {w.lower() for w in re.findall(r"[A-Za-z]+", pool_text)}
 
