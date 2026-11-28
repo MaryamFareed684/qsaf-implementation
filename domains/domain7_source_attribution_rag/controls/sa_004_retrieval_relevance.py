@@ -50,11 +50,14 @@ class RetrievalRelevanceSA004(Control):
         question = (ctx.raw_prompt or "").strip()
         if not question:
             return self._verdict("pass", 0.0, "No question to compare against.")
-        docs = [d for d in ctx.retrieved_docs if str(d.get("text", "")).strip()]
+        docs = [d for d in common.retrieved_docs(ctx) if common.doc_text(d).strip()]
         if not docs:
             return self._verdict("pass", 0.0, "No retrieved documents; relevance cannot be assessed (SA-002 covers this).")
 
-        answer = (ctx.agent_output or "").strip()
+        answer, not_text = common.answer_text(ctx)
+        if not_text:
+            return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",
+                                 {"agent_output_type": type(ctx.agent_output).__name__})
         if answer:
             sentences = common.split_sentences(common.strip_citations(answer, common.citation_pattern(full)))
             refusal_policy = full.get("refusal")
