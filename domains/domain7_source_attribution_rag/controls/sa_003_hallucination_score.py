@@ -63,6 +63,10 @@ class HallucinationScoreSA003(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Hallucination scoring disabled in policy.")
 
+        missing = common.missing_policy("hallucination_score", policy, ("block_threshold", "missing_input_risk", "step_conflict", "step_ungrounded_fact", "warn_threshold", "weight_text"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
         answer, not_text = common.answer_text(ctx)
         if not_text:
             return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",

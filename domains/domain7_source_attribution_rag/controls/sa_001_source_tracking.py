@@ -39,6 +39,10 @@ class SourceTrackingSA001(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Source tracking disabled in policy.")
 
+        missing = common.missing_policy("source_tracking", policy, ("required_fields", "warn_risk_base", "warn_risk_per_missing"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
         docs = common.retrieved_docs(ctx)
         if not docs:
             return self._verdict("pass", 0.0, "No retrieved documents to track.",

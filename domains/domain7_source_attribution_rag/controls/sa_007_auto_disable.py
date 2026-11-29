@@ -66,6 +66,10 @@ class AutoDisableSA007(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Auto-disable disabled in policy.")
 
+        missing = common.missing_policy("auto_disable", policy, ("anomaly_statuses", "disable_risk", "max_anomalies", "missing_input_risk", "warn_risk", "window"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
         sid = ctx.session_id
         state = _SESSIONS.setdefault(
             sid, {"window": deque(maxlen=int(policy["window"])), "disabled": False}

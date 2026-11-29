@@ -138,3 +138,13 @@ def answer_text(ctx):
     if isinstance(answer, str):
         return answer.strip(), False
     return "", True
+
+
+def missing_policy(section_name: str, section, required):
+    """None when every required key is present in a policy section; otherwise (reason, evidence) for a
+    visible warn that names each missing key. A section that is not a dict counts as missing every key."""
+    present = section if isinstance(section, dict) else {}
+    missing = [section_name + "." + key for key in required if key not in present]
+    if not missing:
+        return None
+    return ("Policy setting missing: " + ", ".join(missing) + ".", {"missing_policy_keys": missing})
