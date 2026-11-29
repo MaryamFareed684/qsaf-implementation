@@ -47,6 +47,10 @@ class RetrievalRelevanceSA004(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Retrieval relevance check disabled in policy.")
 
+        missing = common.missing_policy("retrieval_relevance", policy, ("model_name", "relevance_threshold", "warn_risk_base", "warn_risk_scale"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
         question = (ctx.raw_prompt or "").strip()
         if not question:
             return self._verdict("pass", 0.0, "No question to compare against.")

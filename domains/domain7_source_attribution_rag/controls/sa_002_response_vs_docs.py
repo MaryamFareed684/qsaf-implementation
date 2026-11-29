@@ -53,6 +53,10 @@ class ResponseVsDocsSA002(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Response-vs-docs check disabled in policy.")
 
+        missing = common.missing_policy("response_vs_docs", policy, ("block_ratio", "lexical_support", "min_words", "model_name", "no_docs_risk", "support_threshold", "warn_risk_base", "warn_risk_scale"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
         answer, not_text = common.answer_text(ctx)
         if not_text:
             return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",

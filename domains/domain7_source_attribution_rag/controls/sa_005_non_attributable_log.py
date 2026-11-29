@@ -47,6 +47,10 @@ class NonAttributableLogSA005(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Attribution check disabled in policy.")
 
+        missing = common.missing_policy("attribution", policy, ("citation_pattern", "invalid_citation_risk", "no_citation_risk"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
         answer, not_text = common.answer_text(ctx)
         if not_text:
             return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",
