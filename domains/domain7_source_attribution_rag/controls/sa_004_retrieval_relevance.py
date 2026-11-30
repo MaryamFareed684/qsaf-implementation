@@ -74,11 +74,18 @@ class RetrievalRelevanceSA004(Control):
 
         try:
             model = _get_model(policy["model_name"])
-            emb = model.encode([question] + [str(d["text"]) for d in docs], normalize_embeddings=True)
+            chunk_words = int(policy.get("chunk_words", 120))
+            pieces = [common.chunk_text(common.doc_text(d), chunk_words) for d in docs]
+            flat = [piece for chunks in pieces for piece in chunks]
+            owners = [i for i, chunks in enumerate(pieces) for _ in chunks]
+            emb = model.encode([question] + flat, normalize_embeddings=True)
         except Exception as exc:
             return self._verdict("warn", 0.5, f"Could not compute embeddings: {exc}")
 
-        sims = emb[1:] @ emb[0]
+        piece_sims = emb[1:] @ emb[0]
+        sims = np.full(len(docs), -1.0)
+        for owner, piece_sim in zip(owners, piece_sims):
+            sims[owner] = max(sims[owner], float(piece_sim))
         threshold = float(policy["relevance_threshold"])
         per_doc = [
             {"doc_id": d.get("doc_id", "unknown"),
