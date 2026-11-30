@@ -38,6 +38,8 @@ class RetrievalRelevanceSA004(Control):
         )
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
+        if common.rag_not_used(ctx):
+            return self._verdict("pass", 0.0, "RAG not used for this request; Domain 7 does not apply.", {"rag_used": False})
         full = common.load_policy()
         policy = full.get("retrieval_relevance")
         if not policy:
@@ -45,14 +47,21 @@ class RetrievalRelevanceSA004(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Retrieval relevance check disabled in policy.")
 
+        missing = common.missing_policy("retrieval_relevance", policy, ("model_name", "relevance_threshold", "warn_risk_base", "warn_risk_scale"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
         question = (ctx.raw_prompt or "").strip()
         if not question:
             return self._verdict("pass", 0.0, "No question to compare against.")
-        docs = [d for d in ctx.retrieved_docs if str(d.get("text", "")).strip()]
+        docs = [d for d in common.retrieved_docs(ctx) if common.doc_text(d).strip()]
         if not docs:
             return self._verdict("pass", 0.0, "No retrieved documents; relevance cannot be assessed (SA-002 covers this).")
 
-        answer = (ctx.agent_output or "").strip()
+        answer, not_text = common.answer_text(ctx)
+        if not_text:
+            return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",
+                                 {"agent_output_type": type(ctx.agent_output).__name__})
         if answer:
             sentences = common.split_sentences(common.strip_citations(answer, common.citation_pattern(full)))
             refusal_policy = full.get("refusal")
@@ -65,11 +74,18 @@ class RetrievalRelevanceSA004(Control):
 
         try:
             model = _get_model(policy["model_name"])
-            emb = model.encode([question] + [str(d["text"]) for d in docs], normalize_embeddings=True)
+            chunk_words = int(policy.get("chunk_words", 120))
+            pieces = [common.chunk_text(common.doc_text(d), chunk_words) for d in docs]
+            flat = [piece for chunks in pieces for piece in chunks]
+            owners = [i for i, chunks in enumerate(pieces) for _ in chunks]
+            emb = model.encode([question] + flat, normalize_embeddings=True)
         except Exception as exc:
             return self._verdict("warn", 0.5, f"Could not compute embeddings: {exc}")
 
-        sims = emb[1:] @ emb[0]
+        piece_sims = emb[1:] @ emb[0]
+        sims = np.full(len(docs), -1.0)
+        for owner, piece_sim in zip(owners, piece_sims):
+            sims[owner] = max(sims[owner], float(piece_sim))
         threshold = float(policy["relevance_threshold"])
         per_doc = [
             {"doc_id": d.get("doc_id", "unknown"),

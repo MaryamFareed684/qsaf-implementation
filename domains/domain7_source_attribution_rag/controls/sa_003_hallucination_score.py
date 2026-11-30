@@ -22,7 +22,19 @@ from core.control_base import Control
 from core.models import RequestContext, Verdict
 from domains.domain7_source_attribution_rag import common
 
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?")
+
+
+def normalize_number(token: str) -> str:
+    """Compare numbers by value, not by formatting: "1,000" equals "1000", "5.00" equals "5", "2,5" equals "2.5".
+    Known ambiguity: "1.000" is read as 1 (a decimal), not as one thousand."""
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", token):
+        token = token.replace(",", "")
+    else:
+        token = token.replace(",", ".")
+    if "." in token:
+        token = token.rstrip("0").rstrip(".")
+    return token
 
 
 def extract_facts(answer: str) -> tuple[list[str], list[str]]:
@@ -30,7 +42,7 @@ def extract_facts(answer: str) -> tuple[list[str], list[str]]:
     that are not the first word of a sentence."""
     numbers, names = [], []
     for sent in common.split_sentences(answer):
-        numbers.extend(_NUMBER.findall(sent))
+        numbers.extend(normalize_number(n) for n in _NUMBER.findall(sent))
         for token in sent.split()[1:]:
             word = token.strip(".,;:!?()[]\"'")
             if len(word) >= 2 and word.isalpha() and word[0].isupper():
@@ -54,6 +66,8 @@ class HallucinationScoreSA003(Control):
         )
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
+        if common.rag_not_used(ctx):
+            return self._verdict("pass", 0.0, "RAG not used for this request; Domain 7 does not apply.", {"rag_used": False})
         full = common.load_policy()
         policy = full.get("hallucination_score")
         if not policy:
@@ -61,7 +75,14 @@ class HallucinationScoreSA003(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Hallucination scoring disabled in policy.")
 
-        answer = (ctx.agent_output or "").strip()
+        missing = common.missing_policy("hallucination_score", policy, ("block_threshold", "missing_input_risk", "step_conflict", "step_ungrounded_fact", "warn_threshold", "weight_text"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
+        answer, not_text = common.answer_text(ctx)
+        if not_text:
+            return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",
+                                 {"agent_output_type": type(ctx.agent_output).__name__})
         if not answer:
             return self._verdict("pass", 0.0, "No agent output to score.")
 
@@ -78,10 +99,10 @@ class HallucinationScoreSA003(Control):
 
         pattern = common.citation_pattern(full)
         cited = set(re.findall(pattern, answer))
-        pool = [d for d in ctx.retrieved_docs if str(d.get("doc_id", "")) in cited] or list(ctx.retrieved_docs)
-        pool_text = " ".join(str(d.get("text", "")) for d in pool)
-        doc_numbers = set(_NUMBER.findall(pool_text))
-        doc_words = {w.lower() for w in re.findall(r"[A-Za-z]+", pool_text)}
+        pool = [d for d in common.retrieved_docs(ctx) if common.doc_field(d, "doc_id") in cited] or list(common.retrieved_docs(ctx))
+        pool_text = " ".join(common.doc_text(d) for d in pool)
+        doc_numbers = {normalize_number(n) for n in _NUMBER.findall(pool_text)}
+        doc_words = {w.lower() for w in re.findall(r"[^\W\d_]+", pool_text)}
 
         refusal_policy = full.get("refusal")
         sentences = common.split_sentences(common.strip_citations(answer, pattern))

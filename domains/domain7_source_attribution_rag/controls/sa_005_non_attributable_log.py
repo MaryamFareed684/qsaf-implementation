@@ -38,6 +38,8 @@ class NonAttributableLogSA005(Control):
         )
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
+        if common.rag_not_used(ctx):
+            return self._verdict("pass", 0.0, "RAG not used for this request; Domain 7 does not apply.", {"rag_used": False})
         full = common.load_policy()
         policy = full.get("attribution")
         if not policy:
@@ -45,12 +47,19 @@ class NonAttributableLogSA005(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Attribution check disabled in policy.")
 
-        answer = (ctx.agent_output or "").strip()
+        missing = common.missing_policy("attribution", policy, ("citation_pattern", "invalid_citation_risk", "no_citation_risk"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
+        answer, not_text = common.answer_text(ctx)
+        if not_text:
+            return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",
+                                 {"agent_output_type": type(ctx.agent_output).__name__})
         if not answer:
             return self._verdict("pass", 0.0, "No agent output to attribute.")
 
         pattern = policy["citation_pattern"]
-        retrieved_ids = [str(d.get("doc_id", "")) for d in ctx.retrieved_docs if d.get("doc_id")]
+        retrieved_ids = [common.doc_field(d, "doc_id") for d in common.retrieved_docs(ctx) if common.doc_field(d, "doc_id")]
         cited = list(dict.fromkeys(re.findall(pattern, answer)))  # unique, ordered
         valid = [c for c in cited if c in retrieved_ids]
         invalid = [c for c in cited if c not in retrieved_ids]

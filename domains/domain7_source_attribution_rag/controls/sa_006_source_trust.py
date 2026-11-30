@@ -18,6 +18,7 @@ import re
 
 from core.control_base import Control
 from core.models import RequestContext, Verdict
+from domains.domain7_source_attribution_rag import common
 from core.policy_loader import load_domain_policy
 
 DOMAIN_FOLDER = "domain7_source_attribution_rag"
@@ -39,6 +40,8 @@ class SourceTrustSA006(Control):
         )
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
+        if common.rag_not_used(ctx):
+            return self._verdict("pass", 0.0, "RAG not used for this request; Domain 7 does not apply.", {"rag_used": False})
         full = load_domain_policy(DOMAIN_FOLDER)
         policy = full.get("source_trust")
         if not policy:
@@ -46,28 +49,35 @@ class SourceTrustSA006(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Source trust check disabled in policy.")
 
-        answer = (ctx.agent_output or "").strip()
+        missing = common.missing_policy("source_trust", policy, ("default_level", "level_risk", "level_status", "sources"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
+        answer, not_text = common.answer_text(ctx)
+        if not_text:
+            return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",
+                                 {"agent_output_type": type(ctx.agent_output).__name__})
         if not answer:
             return self._verdict("pass", 0.0, "No agent output to annotate.")
-        if not ctx.retrieved_docs:
+        if not common.retrieved_docs(ctx):
             return self._verdict("pass", 0.0, "No retrieved documents to rate.")
 
         pattern = (full.get("attribution") or {}).get("citation_pattern", r"\[([A-Za-z0-9_.-]+)\]")
         cited = set(re.findall(pattern, answer))
-        cited_docs = [d for d in ctx.retrieved_docs if str(d.get("doc_id", "")) in cited]
+        cited_docs = [d for d in common.retrieved_docs(ctx) if common.doc_field(d, "doc_id") in cited]
         if cited_docs:
             relied, reliance = cited_docs, "cited"
         else:
-            relied, reliance = list(ctx.retrieved_docs), "all_retrieved"
+            relied, reliance = list(common.retrieved_docs(ctx)), "all_retrieved"
 
         level_risk = policy["level_risk"]
         rated = []
         for d in relied:
-            source = str(d.get("source", "unknown"))
+            source = common.doc_field(d, "source") or "unknown"
             level = policy["sources"].get(source, policy["default_level"])
             if level not in level_risk:
                 return self._verdict("warn", 0.5, f"Unknown trust level '{level}' for source '{source}'.")
-            rated.append({"doc_id": d.get("doc_id", "unknown"), "source": source, "trust": level})
+            rated.append({"doc_id": common.doc_field(d, "doc_id") or "unknown", "source": source, "trust": level})
 
         worst = max(rated, key=lambda r: level_risk[r["trust"]])
         status = policy["level_status"][worst["trust"]]

@@ -25,7 +25,7 @@ hallucination_score:
   enabled: true
   weight_text: 0.6            # weight of SA-002's unsupported-sentence ratio
   step_ungrounded_fact: 0.4   # added per number or name found in no cited document
-  step_conflict: 0.4          # added per sentence that contradicts its source sentence
+  step_conflict: 0.2          # option A: a lone conflict stays below warn_threshold (fewer false alarms on paraphrases)
   warn_threshold: 0.25
   block_threshold: 0.7
   missing_input_risk: 0.5
@@ -36,6 +36,7 @@ hallucination_score:
     - [allowed, prohibited]
 
 retrieval_relevance:
+  chunk_words: 120  # long documents are compared piece by piece (about this many words per piece)
   enabled: true
   model_name: "multi-qa-MiniLM-L6-cos-v1"   # chosen on the dev set
   relevance_threshold: 0.34        # calibrated on the dev set
@@ -94,6 +95,19 @@ source_trust:
     donations.pdf: high
     anonymous_blog.txt: untrusted
     social_media_post.txt: untrusted
+    bike_rental.pdf: high
+    pricing.pdf: high
+    safety_rules.pdf: high
+    app_guide.pdf: high
+    station_map.html: medium
+    lost_property.pdf: high
+    accounts.pdf: high
+    repairs.pdf: high
+    rumour_forum.txt: untrusted
+    anonymous_tweet.txt: untrusted
+    upload_trusted: high
+    upload_neutral: medium
+    upload_untrusted: untrusted
   level_status:
     high: pass
     medium: pass
@@ -106,6 +120,7 @@ source_trust:
     untrusted: 0.9
 
 auto_disable:
+  max_sessions: 10000  # sessions tracked at once; beyond this the oldest enabled session is forgotten first
   enabled: true
   anomaly_statuses: [block]   # a request is anomalous if any other Domain 7 control blocks it
   window: 5                   # most recent requests considered per session

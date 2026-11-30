@@ -96,3 +96,82 @@ def polarity_conflict(answer_sentence: str, doc_sentence: str, antonym_pairs) ->
         if (x in sa and x not in sd and y in sd) or (y in sa and y not in sd and x in sd):
             return f"{x}/{y}"
     return None
+
+RAG_FLAG = "domain7_rag_used"
+
+
+def rag_not_used(ctx) -> bool:
+    """True when the caller explicitly declared that this request did not use RAG (plain chat):
+    set ctx.metadata["domain7_rag_used"] = False. If the key is absent, Domain 7 runs as usual."""
+    return ctx.metadata.get(RAG_FLAG) is False
+
+
+def retrieved_docs(ctx) -> list:
+    """The retrieved documents as a list (an absent or non-list value gives an empty list)."""
+    docs = ctx.retrieved_docs
+    return list(docs) if isinstance(docs, (list, tuple)) else []
+
+
+def doc_text(doc) -> str:
+    """Text of a retrieved document, or "" when the document is not a dict or has no string text."""
+    text = doc.get("text") if isinstance(doc, dict) else None
+    return text if isinstance(text, str) else ""
+
+
+def doc_field(doc, name: str) -> str:
+    """A text field of a retrieved document (doc_id, source), or "" when it is missing, None, a boolean,
+    or the document is not a dict. A number is accepted and returned as text."""
+    value = doc.get(name) if isinstance(doc, dict) else None
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return ""
+
+
+def answer_text(ctx):
+    """(answer, is_not_text): the stripped answer; ("", False) when there is none; ("", True) when
+    agent_output is neither text nor None, so a check can warn instead of raising."""
+    answer = ctx.agent_output
+    if answer is None:
+        return "", False
+    if isinstance(answer, str):
+        return answer.strip(), False
+    return "", True
+
+
+def missing_policy(section_name: str, section, required):
+    """None when every required key is present in a policy section; otherwise (reason, evidence) for a
+    visible warn that names each missing key. A section that is not a dict counts as missing every key."""
+    present = section if isinstance(section, dict) else {}
+    missing = [section_name + "." + key for key in required if key not in present]
+    if not missing:
+        return None
+    return ("Policy setting missing: " + ", ".join(missing) + ".", {"missing_policy_keys": missing})
+
+
+def chunk_text(text: str, max_words: int) -> list:
+    """Split a long text into pieces of at most max_words words, on sentence boundaries where possible.
+    A text of max_words words or fewer is returned unchanged as the only piece, so short documents behave
+    exactly as before. A single sentence longer than max_words is cut into windows of max_words words."""
+    import re
+    if max_words < 1 or len(text.split()) <= max_words:
+        return [text]
+    pieces, current, count = [], [], 0
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        size = len(sentence.split())
+        if not size:
+            continue
+        if current and count + size > max_words:
+            pieces.append(" ".join(current))
+            current, count = [], 0
+        current.append(sentence)
+        count += size
+        while count > max_words and len(current) == 1:
+            words = current[0].split()
+            pieces.append(" ".join(words[:max_words]))
+            rest = " ".join(words[max_words:])
+            current, count = ([rest], len(words) - max_words) if rest else ([], 0)
+    if current:
+        pieces.append(" ".join(current))
+    return pieces or [text]

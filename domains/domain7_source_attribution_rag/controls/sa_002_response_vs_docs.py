@@ -44,6 +44,8 @@ class ResponseVsDocsSA002(Control):
         )
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
+        if common.rag_not_used(ctx):
+            return self._verdict("pass", 0.0, "RAG not used for this request; Domain 7 does not apply.", {"rag_used": False})
         full = common.load_policy()
         policy = full.get("response_vs_docs")
         if not policy:
@@ -51,7 +53,14 @@ class ResponseVsDocsSA002(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Response-vs-docs check disabled in policy.")
 
-        answer = (ctx.agent_output or "").strip()
+        missing = common.missing_policy("response_vs_docs", policy, ("block_ratio", "lexical_support", "min_words", "model_name", "no_docs_risk", "support_threshold", "warn_risk_base", "warn_risk_scale"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
+        answer, not_text = common.answer_text(ctx)
+        if not_text:
+            return self._verdict("warn", 0.5, "agent_output is not text, so it cannot be checked.",
+                                 {"agent_output_type": type(ctx.agent_output).__name__})
         if not answer:
             return self._verdict("pass", 0.0, "No agent output to check.",
                                  {"unsupported_ratio": 0.0, "sentences": []})
@@ -69,7 +78,7 @@ class ResponseVsDocsSA002(Control):
             return self._verdict("pass", 0.0, "No checkable sentences in the answer.",
                                  {"unsupported_ratio": 0.0, "sentences": []})
 
-        docs = [d for d in ctx.retrieved_docs if str(d.get("text", "")).strip()]
+        docs = [d for d in common.retrieved_docs(ctx) if common.doc_text(d).strip()]
         if not docs:
             return self._verdict(
                 "warn", float(policy["no_docs_risk"]),

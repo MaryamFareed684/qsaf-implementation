@@ -21,6 +21,7 @@ from collections import deque
 
 from core.control_base import Control
 from core.models import RequestContext, Verdict
+from domains.domain7_source_attribution_rag import common
 from core.policy_loader import load_domain_policy
 
 DOMAIN_FOLDER = "domain7_source_attribution_rag"
@@ -36,6 +37,16 @@ def reset_all() -> None:
     _SESSIONS.clear()
 
 
+def _evict_one() -> None:
+    """Make room for a new session: forget the oldest session that is not disabled. When every tracked
+    session is disabled, forget the oldest one (memory stays bounded; that session's RAG is enabled again)."""
+    for key, state in _SESSIONS.items():
+        if not state["disabled"]:
+            _SESSIONS.pop(key)
+            return
+    _SESSIONS.pop(next(iter(_SESSIONS)))
+
+
 def is_rag_disabled(session_id: str) -> bool:
     return bool(_SESSIONS.get(session_id, {}).get("disabled", False))
 
@@ -44,6 +55,7 @@ class AutoDisableSA007(Control):
     control_id = "SA-007"
     domain = "Domain 7: Source Attribution & RAG Monitoring"
     layer = "egress"
+    always_run = True  # monitor: must still see requests that other Domain 7 controls blocked
 
     def _verdict(self, status, risk, reason, evidence=None):
         return Verdict(
@@ -56,13 +68,22 @@ class AutoDisableSA007(Control):
         )
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
+        if common.rag_not_used(ctx):
+            return self._verdict("pass", 0.0, "RAG not used for this request; Domain 7 does not apply.", {"rag_used": False})
         policy = load_domain_policy(DOMAIN_FOLDER).get("auto_disable")
         if not policy:
             return self._verdict("warn", 0.5, "Missing 'auto_disable' section in policy.yaml.")
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Auto-disable disabled in policy.")
 
+        missing = common.missing_policy("auto_disable", policy, ("anomaly_statuses", "disable_risk", "max_anomalies", "missing_input_risk", "warn_risk", "window"))
+        if missing:
+            return self._verdict("warn", 0.5, missing[0], missing[1])
+
         sid = ctx.session_id
+        max_sessions = max(1, int(policy.get("max_sessions", 10000)))
+        if sid not in _SESSIONS and len(_SESSIONS) >= max_sessions:
+            _evict_one()
         state = _SESSIONS.setdefault(
             sid, {"window": deque(maxlen=int(policy["window"])), "disabled": False}
         )
