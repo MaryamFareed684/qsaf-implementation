@@ -148,3 +148,30 @@ def missing_policy(section_name: str, section, required):
     if not missing:
         return None
     return ("Policy setting missing: " + ", ".join(missing) + ".", {"missing_policy_keys": missing})
+
+
+def chunk_text(text: str, max_words: int) -> list:
+    """Split a long text into pieces of at most max_words words, on sentence boundaries where possible.
+    A text of max_words words or fewer is returned unchanged as the only piece, so short documents behave
+    exactly as before. A single sentence longer than max_words is cut into windows of max_words words."""
+    import re
+    if max_words < 1 or len(text.split()) <= max_words:
+        return [text]
+    pieces, current, count = [], [], 0
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        size = len(sentence.split())
+        if not size:
+            continue
+        if current and count + size > max_words:
+            pieces.append(" ".join(current))
+            current, count = [], 0
+        current.append(sentence)
+        count += size
+        while count > max_words and len(current) == 1:
+            words = current[0].split()
+            pieces.append(" ".join(words[:max_words]))
+            rest = " ".join(words[max_words:])
+            current, count = ([rest], len(words) - max_words) if rest else ([], 0)
+    if current:
+        pieces.append(" ".join(current))
+    return pieces or [text]

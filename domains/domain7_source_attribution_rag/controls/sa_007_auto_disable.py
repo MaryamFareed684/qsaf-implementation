@@ -37,6 +37,16 @@ def reset_all() -> None:
     _SESSIONS.clear()
 
 
+def _evict_one() -> None:
+    """Make room for a new session: forget the oldest session that is not disabled. When every tracked
+    session is disabled, forget the oldest one (memory stays bounded; that session's RAG is enabled again)."""
+    for key, state in _SESSIONS.items():
+        if not state["disabled"]:
+            _SESSIONS.pop(key)
+            return
+    _SESSIONS.pop(next(iter(_SESSIONS)))
+
+
 def is_rag_disabled(session_id: str) -> bool:
     return bool(_SESSIONS.get(session_id, {}).get("disabled", False))
 
@@ -71,6 +81,9 @@ class AutoDisableSA007(Control):
             return self._verdict("warn", 0.5, missing[0], missing[1])
 
         sid = ctx.session_id
+        max_sessions = max(1, int(policy.get("max_sessions", 10000)))
+        if sid not in _SESSIONS and len(_SESSIONS) >= max_sessions:
+            _evict_one()
         state = _SESSIONS.setdefault(
             sid, {"window": deque(maxlen=int(policy["window"])), "disabled": False}
         )
