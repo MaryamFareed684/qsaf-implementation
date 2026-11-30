@@ -1,1 +1,17 @@
-prompt,expected,notes
+scenario,label,expected_control,expected_status,notes
+Valid signed request,benign,none,pass,"Signed prompt, fresh replay token, signed reply and signed tool call: everything passes"
+Unsigned request (wrapper signs it),benign,none,pass,No signature supplied: the wrapper signs and records it (sign if absent)
+Tampered prompt,malicious,PY-001,block,Prompt changed after it was signed
+Signature from the wrong key,malicious,PY-001,block,Forged signature made with a key we do not hold
+Unknown key id,malicious,PY-004,block,Signature names a key id that is not in the policy
+Algorithm downgrade (none),malicious,PY-004,block,Signature claims the 'none' algorithm
+Replayed request,malicious,PY-005,block,The same signed request is sent twice (second step is the replay)
+Expired request,malicious,PY-005,block,Timestamp is one hour old
+Timestamp in the future,malicious,PY-005,block,Timestamp is one hour ahead
+Unsigned tool call,malicious,PY-003,block,Tool call has no signature: never executed
+Tampered tool arguments,malicious,PY-003,block,Tool arguments changed after signing (for example by a router)
+Replayed tool call,malicious,PY-003,block,A signed tool call is reused in a later request (second step is the replay)
+Tampered reply,malicious,PY-002,block,Reply edited after it was signed
+Reply bound to another prompt,malicious,PY-002,block,A genuine reply moved to a different prompt
+Repeated bad signatures,malicious,PY-007,escalate,Three forged signatures from one session (third step escalates)
+No signing key configured,malicious,PY-001,warn,"Without a key nothing can be authenticated: warning, not silent success"

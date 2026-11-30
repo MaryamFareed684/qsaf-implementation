@@ -1,6 +1,0 @@
-# Domain 6: Payload Integrity & Signing
-
-**Status:** Not started — planned for Phase 2
-
-## What this domain will protect against
-Using cryptographic signatures to ensure prompts/responses haven't been tampered with in transit.
