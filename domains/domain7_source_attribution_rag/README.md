@@ -161,7 +161,7 @@ Refusal handling ("I could not find that in the documents") is built into SA-002
 ## 5. How it was tested
 
 - `py -m pytest domains/domain7_source_attribution_rag/tests/ -v`
-- Current result: **167 passed, 2 xfailed** for Domain 7's own tests; the whole repository suite is **720 passed, 16 xfailed** and the shared `tests/integration/` suite **14 passed**. The xfails are documented limitations (for example the negation row and the wrong number that also appears in the same cited document); see sections 4 and 9.
+- Current result: **167 passed, 2 xfailed** for Domain 7's own tests; the whole repository suite and the shared `tests/integration/` suite pass (their totals change whenever another domain is added, so they are not quoted here). The xfails are documented limitations (for example the negation row and the wrong number that also appears in the same cited document); see sections 4 and 9.
 - Files: `tests/payloads.csv` (benign / malicious / known_gap rows), unit tests with hand-made verdicts,
   orchestrator and audit-log integration tests, runner tests, integrity tests for both labelled sets.
 - Domain 7 is registered in the shared `tests/integration/` suite (section 11), which passes.
