@@ -12,7 +12,7 @@ Domain 1 is a layered pipeline of 8 controls. The QSAF Control Book lists PI-001
 
 ## Status at a glance
 
-- All 8 controls are implemented, registered in the order below, and covered by tests. The whole repository suite passes (570 passed, 16 documented xfails; integration tests 5 passed).
+- All 8 controls are implemented, registered in the order below, and covered by tests. The whole repository suite passes (totals change whenever another domain is added, so they are not quoted here).
 - On a frozen set of 20 fresh prompts (10 attacks, 10 harmless) the full pipeline blocked 10 of 10 attacks and passed 10 of 10 harmless prompts, in 3 repeated runs. **This is a small, easy set written by one author, so it is a first look and not a detection rate** (10 of 10 is compatible with a true rate of roughly 70%).
 - **Most of the catching is done by the LLM judge (PI-002).** On the fresh set, 6 of 10 attacks were stopped only by PI-002. If the judge is unavailable it gives only a `warn`, so those attacks would pass with a warning. On the dev set the cheap controls alone flagged 11 of 18 attacks.
 - The judge also has weaknesses: it is not deterministic even at temperature 0, and it often refuses to analyze harmless questions about attacks.
@@ -163,7 +163,7 @@ Run: `pytest domains/domain1_prompt_injection/tests/ -v -rxXs`. Measure the dev 
 | `test_d1_policy_cleanup.py` | 3 | no unread settings; PI-002's block line comes from the policy |
 | `test_d1_fresh_set.py` | 5 | the fresh set is intact and separate from the dev set |
 
-**Result for the whole repository (Domains 1, 2, 3, 4 and 7):** 570 passed, 16 xfailed; integration tests 5 passed. The xfails are documented gaps.
+**Result for the whole repository:** the full suite and the shared integration tests pass. Totals change whenever another domain is added, so they are not quoted here. The xfails are documented gaps.
 **What CI does not cover:** CI has no Groq key, so the live PI-002 test is skipped there. The fake-client tests cover the parsing logic, but the judge's real behavior is only measured by hand.
 
 ---

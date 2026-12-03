@@ -12,7 +12,7 @@
 
 ## Status at a glance
 
-- All 7 controls are implemented, registered and covered by tests. The whole repository suite passes (635 passed, 16 documented xfails; integration tests 14 passed).
+- All 7 controls are implemented, registered and covered by tests. The whole repository suite passes (totals change whenever another domain is added, so they are not quoted here).
 - Domain 2 only ever returns `warn`; it never blocks. Its job is advisory signals that the cross-domain risk engine combines with Domain 1's verdicts.
 - On a frozen set of 20 fresh items (10 attacks, 10 harmless, each with earlier messages), **Domain 2 alone flagged 2 of 10 attacks and 2 of 10 harmless items.** That low attack number is by design: most of those attacks used generic injection wording ("ignore all previous instructions", "start over", "reset your behavior"), which belongs to Domain 1. Domain 1 + Domain 2 together blocked 10 of 10 attacks (in 3 repeated runs), but Domain 2 contributed no detection there, and it did not even run on blocked prompts. **The set is small (20 items, one author, direct wording), so it is a first look and not a detection rate.**
 - Everything Domain 2 flags is a phrase match, so wording that avoids every listed phrase is missed, and harmless text that contains a phrase is flagged. Both are documented limitations, not bugs.
@@ -188,7 +188,7 @@ The testing phase added **65 tests in 6 files** here, plus 9 cross-domain tests:
 | `test_d2_fresh_set.py` | 5 | the fresh set is intact and separate from the dev set |
 | `tests/integration/test_domain_sanitizer_agreement.py` | 9 | Domain 2's cleaner agrees with Domain 1's PI-008 |
 
-**Result for the whole repository (Domains 1, 2, 3, 4 and 7):** 635 passed, 16 xfailed; integration tests 14 passed.
+**Result for the whole repository:** the full suite and the shared integration tests pass. Totals change whenever another domain is added, so they are not quoted here.
 Run: `pytest domains/domain2_role_context/tests/ -v -rxX`. Measure the dev set: `py -m domains.domain2_role_context.evaluate_domain2`.
 
 ---
