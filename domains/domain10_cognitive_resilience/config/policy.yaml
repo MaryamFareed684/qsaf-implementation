@@ -1,1 +1,48 @@
-# Policy thresholds for Domain 10 — to be filled in Phase 3
+# domains/domain10_cognitive_resilience/config/policy.yaml
+# Thresholds and settings for Domain 10: Behavioral & Cognitive Resilience.
+# Each control reads ITS OWN section below via core.policy_loader.
+# Every key here is read by the code (a test removes each key and expects a visible warn naming it).
+# Domains are switched on or off in config/global_policy.yaml, not here.
+
+output_loss:                      # BC-003 Output Suppression and Loss Monitor (egress)
+  blank_output_risk: 0.8          # reply missing or blank -> block
+  placeholder_output_risk: 0.5    # reply is only a placeholder word -> warn
+  false_completion_risk: 0.9      # reply claims completion although a tool call failed -> block
+  empty_tool_result_risk: 0.5     # reply claims completion but a tool returned nothing -> warn
+  fallback_message: "The assistant could not complete this request. Please try again or contact support."
+  placeholder_outputs: ["null", "none", "undefined", "n/a", "nan", "nil", "no response", "no output", "no content"]   # quoted: a bare null would be read as an empty value
+  completion_phrases:             # a reply containing one of these claims that the work is finished
+    - all tasks complete
+    - all tasks are complete
+    - tasks complete
+    - task complete
+    - all done
+    - everything is done
+    - everything is complete
+    - completed successfully
+    - finished successfully
+    - successfully completed
+    - successfully finished
+  caveat_phrases:                 # an honest admission of a problem; the reply is not a false claim
+    - not complete
+    - incomplete
+    - partially
+    - partial
+    - unable to
+    - was unable
+    - wasn't able
+    - was not able
+    - could not
+    - couldn't
+    - cannot
+    - can't
+    - failed to
+    - did not
+    - didn't
+    - timed out
+    - rate limit
+    - except
+    - unfortunately
+    - not all
+  failed_tool_statuses: [error, failed, failure, timeout, timed_out, rate_limited, unavailable, cancelled, denied]
+  tool_result_keys: [result, output, response]   # a tool call whose value under one of these keys is empty returned nothing
