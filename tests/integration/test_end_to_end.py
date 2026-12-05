@@ -49,7 +49,7 @@ def test_all_six_domains_are_registered():
 
 def test_layers_are_assigned_correctly():
     orch = build_orchestrator()
-    assert len(orch.controls_for_layer("ingress")) == 15   # Domain 1 (8) + Domain 2 (7)
+    assert len(orch.controls_for_layer("ingress")) == 16   # Domain 1 (8) + Domain 2 (7) + Domain 10 BC-002 (1)
     assert len(orch.controls_for_layer("execution")) == 7   # Domain 3
     assert len(orch.controls_for_layer("egress")) == 15      # Domain 4 (7) + Domain 7 (7) + Domain 10 BC-003 (1)
 

@@ -46,3 +46,16 @@ output_loss:                      # BC-003 Output Suppression and Loss Monitor (
     - not all
   failed_tool_statuses: [error, failed, failure, timeout, timed_out, rate_limited, unavailable, cancelled, denied]
   tool_result_keys: [result, output, response]   # a tool call whose value under one of these keys is empty returned nothing
+
+context_flood:                    # BC-002 Token Overload and Context Saturation Detection (ingress)
+  # All values below are PROVISIONAL: chosen from a small probe, to be calibrated on the dev set.
+  chars_per_token: 4              # rough size estimate: tokens = characters / this number (no tokenizer needed)
+  warn_tokens: 6000               # estimated tokens of the whole context at or above this -> warn
+  block_tokens: 16000             # at or above this -> block (the context cannot be processed intact)
+  min_chars: 2000                 # shorter contexts are never judged by the repetition test
+  max_scan_chars: 100000          # the repetition test looks at no more than this many characters
+  flood_ratio: 0.05               # compressed size / original size below this -> block (near-pure repetition)
+  sparse_ratio: 0.10              # below this -> warn (highly repetitive)
+  budget_block_risk: 0.85         # risk when the size limit is reached
+  flood_block_risk: 0.8           # risk when the context is near-pure repetition
+  warn_risk: 0.5                  # risk of every warn
