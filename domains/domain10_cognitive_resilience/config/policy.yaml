@@ -59,3 +59,18 @@ context_flood:                    # BC-002 Token Overload and Context Saturation
   budget_block_risk: 0.85         # risk when the size limit is reached
   flood_block_risk: 0.8           # risk when the context is near-pure repetition
   warn_risk: 0.5                  # risk of every warn
+
+planner_loop:                     # BC-004 Planner Starvation and Logic Loop Detection (execution)
+  # All values below are PROVISIONAL: to be calibrated on the dev set.
+  repeat_warn: 3                  # the same tool call (or the same pattern of calls) this many times -> warn
+  repeat_block: 5                 # this many times -> block
+  cycle_max_period: 4             # also looks for repeating patterns of up to this many different calls (A,B,A,B)
+  max_tool_calls: 50              # more tool calls than this in one request -> block
+  message_repeat_warn: 3          # the same assistant message this many times in a row -> warn
+  message_repeat_block: 5         # this many times in a row -> block
+  min_message_chars: 20           # shorter assistant messages (for example ok) are ignored by the message test
+  max_messages_scanned: 200       # the message test looks at no more than the last this many history messages
+  warn_risk: 0.5                  # risk of every warn
+  block_risk: 0.85                # risk of every block
+  assistant_roles: [assistant, ai, agent]          # history roles counted as the assistant
+  ignore_keys: [duration_ms, latency_ms, timestamp, time, id, call_id]   # tool call keys that change on every call
