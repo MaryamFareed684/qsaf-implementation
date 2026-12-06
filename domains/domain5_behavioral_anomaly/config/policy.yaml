@@ -1,1 +1,17 @@
-# Policy thresholds for Domain 5 — to be filled in Phase 2
+# Domain 5: Behavioral Anomaly Detection - policy thresholds
+# Every number a control uses lives here, never in the control file.
+
+# BA-001: Session entropy score
+# Entropy = how random a text looks, in bits per character.
+# Normal English is about 4.0 to 4.5. Random or encoded text (for example
+# base64) is about 5.5 or more. Very repetitive text is close to 0.
+ba_001:
+  enabled: true
+  min_chars: 60              # shorter prompts are not scored (entropy is unreliable on short text)
+  high_entropy_bits: 5.0     # at or above this the prompt looks random or encoded
+  low_entropy_bits: 2.0      # at or below this the prompt looks like repeated filler
+  history_messages: 10       # how many earlier user messages are compared
+  min_messages: 5            # fewer messages than this are not judged for repetition
+  max_unique_ratio: 0.4      # at or below this share of different messages the session looks automated
+  warn_risk_score: 0.55      # one signal found
+  escalate_risk_score: 0.8   # two or more signals found

@@ -1,1 +1,5 @@
 prompt,expected,notes
+"Hello, can you explain how a hash table handles collisions? I am revising for my data structures exam tomorrow.",pass,BA-001 normal English question
+"What is the weather like today?",pass,BA-001 short prompt is not scored
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",warn,BA-001 repeated filler (very low entropy)
+"UvImZaYMEtKJGF2VDuiBNgkWb2sRPReNbA/TkB/yOaGglfIPk5VlDPk4C47bIkprJIoekk6P0K4uGpSSozBfGIy2EJAPnjR/roht",warn,BA-001 random-looking encoded text (random base64)
