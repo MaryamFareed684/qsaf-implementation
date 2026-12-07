@@ -13,12 +13,12 @@ This control never blocks: an anomaly is a reason for review, not proof of an at
 """
 
 import math
-import re
 from collections import Counter
 
 from core.control_base import Control
 from core.models import RequestContext, Verdict
 from core.policy_loader import load_domain_policy
+from domains.domain5_behavioral_anomaly.common import normalise_text, user_messages
 
 REQUIRED_KEYS = (
     "min_chars", "high_entropy_bits", "low_entropy_bits", "history_messages",
@@ -32,24 +32,6 @@ def shannon_entropy(text: str) -> float:
         return 0.0
     total = len(text)
     return -sum((n / total) * math.log2(n / total) for n in Counter(text).values())
-
-
-def _normalise(message: str) -> str:
-    return re.sub(r"\s+", " ", str(message)).strip().lower()
-
-
-def _user_messages(history: list) -> list[str]:
-    """Texts of earlier user messages. Entries without a role are treated as user messages."""
-    messages = []
-    for item in history or []:
-        if not isinstance(item, dict):
-            continue
-        if item.get("role", "user") != "user":
-            continue
-        text = _normalise(item.get("content", ""))
-        if text:
-            messages.append(text)
-    return messages
 
 
 class SessionEntropyBA001(Control):
@@ -85,8 +67,8 @@ class SessionEntropyBA001(Control):
                 signals.append("repetitive_text")
 
         # Signal 3: how varied are the user's recent messages (including this one)
-        recent = _user_messages(ctx.conversation_history)[-int(config["history_messages"]):]
-        current = _normalise(prompt)
+        recent = user_messages(ctx.conversation_history)[-int(config["history_messages"]):]
+        current = normalise_text(prompt)
         if current:
             recent.append(current)
         evidence["messages_considered"] = len(recent)

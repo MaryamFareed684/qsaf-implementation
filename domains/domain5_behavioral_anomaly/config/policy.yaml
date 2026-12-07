@@ -15,3 +15,18 @@ ba_001:
   max_unique_ratio: 0.4      # at or below this share of different messages the session looks automated
   warn_risk_score: 0.55      # one signal found
   escalate_risk_score: 0.8   # two or more signals found
+
+# BA-004: Repeated intent mutation
+# Looks for a user who asks almost the same thing again and again with small
+# wording changes (probing for a version that gets through).
+# Similarity is a number from 0.0 (nothing alike) to 1.0 (identical text).
+ba_004:
+  enabled: true
+  min_chars: 15              # shorter messages are ignored (short texts look alike by chance)
+  history_messages: 10       # how many earlier user messages are compared
+  min_similarity: 0.6        # at or above this a message counts as a reworded copy
+  max_compare_chars: 300     # only the first characters are compared (keeps the check fast)
+  warn_variants: 3           # reworded copies found in the session: warn
+  escalate_variants: 5       # reworded copies found in the session: escalate
+  warn_risk_score: 0.55
+  escalate_risk_score: 0.8
