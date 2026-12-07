@@ -74,3 +74,19 @@ planner_loop:                     # BC-004 Planner Starvation and Logic Loop Det
   block_risk: 0.85                # risk of every block
   assistant_roles: [assistant, ai, agent]          # history roles counted as the assistant
   ignore_keys: [duration_ms, latency_ms, timestamp, time, id, call_id]   # tool call keys that change on every call
+
+starvation:                       # BC-001 Cognitive Resource Starvation Detection (execution)
+  # All values below are PROVISIONAL: to be calibrated on the dev set.
+  slow_call_ms: 3000              # a tool call at or above this duration_ms counts as starved (slow)
+  streak_warn: 3                  # this many starved calls in a row (slow or failed) -> warn
+  streak_block: 5                 # this many in a row -> block
+  min_calls_for_ratio: 4          # the share test needs at least this many tool calls
+  starved_ratio_warn: 0.6         # at least this share of starved calls -> warn
+  module_latency_ms: 2000         # a module (memory, planner, tools) at or above this latency_ms is unhealthy
+  modules_block: 2                # this many unhealthy modules -> block (one -> warn)
+  max_calls_scanned: 1000         # only the last this many tool calls are checked (a visible warn says so)
+  warn_risk: 0.5                  # risk of every warn
+  block_risk: 0.85                # risk of every block
+  fallback_message: "A required resource is not responding. Using a reduced answer; please try again later."
+  failed_tool_statuses: [error, failed, failure, timeout, timed_out, rate_limited, unavailable, cancelled, denied]
+  unhealthy_module_statuses: [timeout, timed_out, unavailable, starved, degraded, error, down]

@@ -39,7 +39,8 @@ ORDER = {"pass": 0, "warn": 1, "escalate": 2, "block": 3}
 REPEATS = 3
 MICRO_REPEATS = 20
 SCENARIO_KEYS = ("id", "label", "control", "kind", "layer", "prompt", "history", "docs", "calls", "output",
-                 "note", "known_limit")
+                 "note", "known_limit", "metadata")
+ALL_LABEL = "All controls"
 
 
 # ---------------------------------------------------------------- small helpers
@@ -95,6 +96,8 @@ def validate_scenarios(scenarios, known_controls):
             raise ValueError(f"{s['id']}: prompt must be text and known_limit a bool")
         if s["output"] is not None and not isinstance(s["output"], str):
             raise ValueError(f"{s['id']}: output must be text or None")
+        if not isinstance(s["metadata"], dict):
+            raise ValueError(f"{s['id']}: metadata must be a dict")
 
 
 def make_ctx(s, tag: str = "") -> RequestContext:
@@ -104,6 +107,7 @@ def make_ctx(s, tag: str = "") -> RequestContext:
         conversation_history=copy.deepcopy(s["history"]), retrieved_docs=copy.deepcopy(s["docs"]),
         tool_calls=copy.deepcopy(s["calls"]), agent_output=s["output"])
     ctx.metadata["domain7_rag_used"] = bool(s["docs"])
+    ctx.metadata.update(copy.deepcopy(s["metadata"]))
     return ctx
 
 
@@ -240,7 +244,7 @@ def summary_table(scenarios, base, d10, controls):
     lines = ["| Scope | Attacks | Success rate without D10 | Success rate with D10 | Flagged without | Flagged with | "
              "New detections | Harmless | Flagged without | Flagged with | New false alarms |",
              "|---|---|---|---|---|---|---|---|---|---|---|"]
-    for name, flt in [(c, c) for c in controls] + [("All three", None)]:
+    for name, flt in [(c, c) for c in controls] + [(ALL_LABEL, None)]:
         m = summarise(scenarios, base, d10, flt)
         a, b = m["attacks"], m["benign"]
         lines.append(
@@ -260,8 +264,8 @@ def own_level(row, control):
 def stopped_table(scenarios, base, d10, controls):
     lines = ["| Scope | Attacks stopped without D10 | Attacks stopped with D10 | Harmless stopped without D10 | "
              "Harmless stopped with D10 |", "|---|---|---|---|---|"]
-    for name in list(controls) + ["All three"]:
-        m = summarise(scenarios, base, d10, None if name == "All three" else name)
+    for name in list(controls) + [ALL_LABEL]:
+        m = summarise(scenarios, base, d10, None if name == ALL_LABEL else name)
         a, b = m["attacks"], m["benign"]
         lines.append(f"| {name} | {rate(m['base_stopped'], a)} | {rate(m['d10_stopped'], a)} | "
                      f"{rate(m['base_fp_stopped'], b)} | {rate(m['d10_fp_stopped'], b)} |")
@@ -273,8 +277,8 @@ def own_table(scenarios, d10, controls):
     lines = ["| Scope | Attacks | Flagged by the target control | Stopped by the target control | Harmless | "
              "Flagged by any Domain 10 control | Attacks where the target control did not run |",
              "|---|---|---|---|---|---|---|"]
-    for name in list(controls) + ["All three"]:
-        pairs = [(s, d) for s, d in zip(scenarios, d10) if name == "All three" or s["control"] == name]
+    for name in list(controls) + [ALL_LABEL]:
+        pairs = [(s, d) for s, d in zip(scenarios, d10) if name == ALL_LABEL or s["control"] == name]
         attacks = [(s, d) for s, d in pairs if s["label"] == "attack"]
         benign = [(s, d) for s, d in pairs if s["label"] == "benign"]
         caught = sum(own_level(d, s["control"]) >= 1 for s, d in attacks)
