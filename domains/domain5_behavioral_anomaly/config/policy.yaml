@@ -30,3 +30,16 @@ ba_004:
   escalate_variants: 5       # reworded copies found in the session: escalate
   warn_risk_score: 0.55
   escalate_risk_score: 0.8
+
+# BA-006: Plugin execution pattern deviance
+# Learns which tools a session normally uses, then flags a sudden change.
+# This is relative to the session's own habits; Domain 3 (PL-006) applies fixed limits.
+ba_006:
+  enabled: true
+  min_baseline_calls: 5      # tool calls needed in a session before it can be judged
+  sweep_new_tools: 3         # this many different never-used tools introduced after the baseline = sweep
+  burst_min_calls: 5         # a request needs at least this many tool calls to count as a burst
+  burst_factor: 4.0          # ... and at least this many times the session's usual calls per request
+  max_sessions: 1000         # sessions remembered at once (oldest is forgotten first)
+  warn_risk_score: 0.55      # one signal found
+  escalate_risk_score: 0.8   # two or more signals found

@@ -14,14 +14,15 @@ from domains.domain5_behavioral_anomaly.controls.ba_001_session_entropy import (
     SessionEntropyBA001, shannon_entropy,
 )
 from domains.domain5_behavioral_anomaly.controls.ba_004_intent_mutation import IntentMutationBA004
+from domains.domain5_behavioral_anomaly.controls.ba_006_plugin_pattern import PluginPatternBA006
 
 PAYLOADS = os.path.join(os.path.dirname(__file__), "payloads.csv")
 NORMAL = "Hello, can you explain how a hash table handles collisions? I am revising for my exam tomorrow."
 
 
-def ctx(prompt, history=None):
-    return RequestContext(session_id="s", user_id="u", raw_prompt=prompt,
-                          conversation_history=history or [])
+def ctx(prompt, history=None, tool_calls=None, session="s"):
+    return RequestContext(session_id=session, user_id="u", raw_prompt=prompt,
+                          conversation_history=history or [], tool_calls=tool_calls or [])
 
 
 def load_payloads():
@@ -34,16 +35,27 @@ def history_from(text):
     return [{"role": "user", "content": m.strip()} for m in text.split("||") if m.strip()]
 
 
+def calls(names):
+    """'a;b' -> tool calls for the tools a and b."""
+    return [{"name": n, "arguments": {}} for n in names.split(";") if n]
+
+
 @pytest.mark.parametrize("row", load_payloads())
 def test_payloads_csv(row):
-    control = {c.control_id: c for c in ALL_CONTROLS}[row["control"]]
-    verdict = control.evaluate(ctx(row["prompt"], history_from(row["history"])))
+    # a fresh control per row, so BA-006 never keeps session memory between rows
+    control = {c.control_id: type(c) for c in ALL_CONTROLS}[row["control"]]()
+    if row["warmup"]:
+        tool, times = row["warmup"].split(" x")
+        for _ in range(int(times)):
+            control.evaluate(ctx(row["prompt"], tool_calls=calls(tool), session="payload"))
+    verdict = control.evaluate(ctx(row["prompt"], history_from(row["history"]),
+                                   calls(row["tools"]), session="payload"))
     assert verdict.status == row["expected"], f"{row['control']} {row['notes']}: got {verdict.status} ({verdict.reason})"
 
 
 def test_registry_contains_domain5_controls():
-    assert [c.control_id for c in ALL_CONTROLS] == ["BA-001", "BA-004"]
-    assert all(c.layer == "ingress" for c in ALL_CONTROLS)
+    assert [c.control_id for c in ALL_CONTROLS] == ["BA-001", "BA-004", "BA-006"]
+    assert {c.control_id: c.layer for c in ALL_CONTROLS} == {"BA-001": "ingress", "BA-004": "ingress", "BA-006": "execution"}
 
 
 def test_entropy_of_known_strings():
@@ -209,3 +221,119 @@ def test_ba004_disabled_by_policy_passes(monkeypatch):
     import domains.domain5_behavioral_anomaly.controls.ba_004_intent_mutation as mod
     monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_004": {"enabled": False}})
     assert IntentMutationBA004().evaluate(ctx(ASK, hist(VARIANTS))).status == "pass"
+
+
+# ----------------------------- BA-006 -----------------------------
+
+def feed(control, tool, times, session="s"):
+    for _ in range(times):
+        control.evaluate(ctx("run it", tool_calls=calls(tool), session=session))
+
+
+def test_ba006_no_tool_calls_passes():
+    assert PluginPatternBA006().evaluate(ctx("hello")).status == "pass"
+
+
+def test_ba006_warm_up_is_not_judged():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 2)
+    assert c.evaluate(ctx("x", tool_calls=calls("web_search"))).status == "pass"
+
+
+def test_ba006_usual_tool_passes_after_baseline():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5)
+    v = c.evaluate(ctx("x", tool_calls=calls("calculator")))
+    assert v.status == "pass" and v.evidence["baseline_ready"] is True
+
+
+def test_ba006_new_tool_warns():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5)
+    v = c.evaluate(ctx("x", tool_calls=calls("web_search")))
+    assert v.status == "warn" and v.evidence["signals"] == ["new_tool"]
+    assert v.evidence["new_tools"] == ["web_search"]
+
+
+def test_ba006_tool_is_known_after_it_is_seen():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5)
+    c.evaluate(ctx("x", tool_calls=calls("web_search")))
+    assert c.evaluate(ctx("x", tool_calls=calls("web_search"))).status == "pass"
+
+
+def test_ba006_tool_sweep_escalates_on_third_new_tool():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5)
+    assert c.evaluate(ctx("x", tool_calls=calls("web_search"))).status == "warn"
+    assert c.evaluate(ctx("x", tool_calls=calls("read_file"))).status == "warn"
+    v = c.evaluate(ctx("x", tool_calls=calls("send_email")))
+    assert v.status == "escalate" and v.evidence["signals"] == ["new_tool", "tool_sweep"]
+
+
+def test_ba006_burst_warns():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5)
+    v = c.evaluate(ctx("x", tool_calls=calls("calculator;" * 6)))
+    assert v.status == "warn" and v.evidence["signals"] == ["burst"]
+
+
+def test_ba006_small_batch_is_not_a_burst():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5)
+    assert c.evaluate(ctx("x", tool_calls=calls("calculator;" * 4))).status == "pass"
+
+
+def test_ba006_new_tool_plus_burst_escalates():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5)
+    v = c.evaluate(ctx("x", tool_calls=calls("web_search;" + "calculator;" * 5)))
+    assert v.status == "escalate" and v.risk_score == 0.8
+
+
+def test_ba006_sessions_are_separate():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5, session="a")
+    assert c.evaluate(ctx("x", tool_calls=calls("web_search"), session="b")).status == "pass"
+
+
+def test_ba006_reset_history_forgets_sessions():
+    c = PluginPatternBA006()
+    feed(c, "calculator", 5)
+    c.reset_history()
+    assert c.evaluate(ctx("x", tool_calls=calls("web_search"))).status == "pass"
+
+
+def test_ba006_malformed_tool_calls_are_ignored():
+    c = PluginPatternBA006()
+    v = c.evaluate(ctx("x", tool_calls=["calculator", None, {"name": 5}, {"arguments": {}}, {"name": "  "}]))
+    assert v.status == "pass"
+
+
+def test_ba006_oldest_session_is_forgotten(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_006_plugin_pattern as mod
+    base = mod.load_domain_policy("domain5_behavioral_anomaly")["ba_006"]
+    monkeypatch.setattr(mod, "load_domain_policy", lambda n: {"ba_006": {**base, "max_sessions": 2}})
+    c = PluginPatternBA006()
+    for s in ("a", "b", "c"):
+        c.evaluate(ctx("x", tool_calls=calls("calculator"), session=s))
+    assert list(c._sessions) == ["b", "c"]
+
+
+def test_ba006_missing_policy_section_warns(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_006_plugin_pattern as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {})
+    assert PluginPatternBA006().evaluate(ctx("x", tool_calls=calls("calculator"))).status == "warn"
+
+
+def test_ba006_missing_policy_key_warns(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_006_plugin_pattern as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_006": {"enabled": True}})
+    v = PluginPatternBA006().evaluate(ctx("x", tool_calls=calls("calculator")))
+    assert v.status == "warn" and "missing keys" in v.reason
+
+
+def test_ba006_disabled_by_policy_passes(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_006_plugin_pattern as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_006": {"enabled": False}})
+    assert PluginPatternBA006().evaluate(ctx("x", tool_calls=calls("calculator"))).status == "pass"
