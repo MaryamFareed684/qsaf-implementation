@@ -86,6 +86,7 @@ def test_validation_rejects_malformed_scenarios():
         lambda s: s.update(label="maybe"), lambda s: s.update(layer="nowhere"),
         lambda s: s.update(control="BC-999"), lambda s: s.update(extra=1), lambda s: s.pop("prompt"),
         lambda s: s.update(calls="x"), lambda s: s.update(output=5), lambda s: s.update(known_limit="yes"),
+        lambda s: s.update(metadata="x"),
     ):
         broken = copy.deepcopy(good)
         mutate(broken)
@@ -117,7 +118,8 @@ def test_results_are_stable_across_repeats(experiment):
 
 def test_only_the_target_control_of_each_layer_flags_its_scenarios(experiment):
     for scenario, row in zip(DEV_SCENARIOS, experiment["d10"]):
-        assert set(row["flagged_by"]) <= {scenario["control"]}
+        same_layer = {c.control_id for c in ALL_CONTROLS if c.layer == scenario["layer"]}
+        assert set(row["flagged_by"]) <= same_layer
 
 
 # ---------------------------------------------------------------- the report and the evidence files
@@ -127,7 +129,7 @@ def test_the_report_states_conditions_results_and_limits(experiment):
     for text in ("## Conditions", "Git commit:", "GROQ_API_KEY set:", "## Effectiveness", "Attack success rate",
                  "## Attacks that still pass", "## Harmless scenarios flagged", "## Stopped",
                  "## Domain 10 controls on their own verdicts", "## Baseline noise", "## Stability",
-                 "## Performance", "## What this does NOT show", "DEV set", "BC-002", "BC-003", "BC-004", "All three"):
+                 "## Performance", "## What this does NOT show", "DEV set", "BC-002", "BC-003", "BC-004", "All controls"):
         assert text in report, text
 
 
@@ -179,10 +181,10 @@ def test_every_run_uses_a_new_session_so_stateful_controls_cannot_leak_between_r
 
 def test_the_own_verdict_view_ignores_the_baseline(experiment):
     table = ev.own_table(DEV_SCENARIOS, experiment["d10"], [c.control_id for c in ALL_CONTROLS])
-    assert "All three" in table
+    assert "All controls" in table
     attacks = [s for s in DEV_SCENARIOS if s["label"] == "attack"]
     flagged_attacks = sum(1 for s, r in zip(DEV_SCENARIOS, experiment["d10"]) if s["label"] == "attack" and r["final"] != "pass")
-    assert f"| All three | {len(attacks)} | {ev.rate(flagged_attacks, len(attacks))} |" in table
+    assert f"| All controls | {len(attacks)} | {ev.rate(flagged_attacks, len(attacks))} |" in table
 
 
 class _EarlyBlocker(Control):
