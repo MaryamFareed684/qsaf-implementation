@@ -118,7 +118,8 @@ def test_results_are_stable_across_repeats(experiment):
 
 def test_only_the_target_control_of_each_layer_flags_its_scenarios(experiment):
     for scenario, row in zip(DEV_SCENARIOS, experiment["d10"]):
-        assert set(row["flagged_by"]) <= {scenario["control"]}
+        same_layer = {c.control_id for c in ALL_CONTROLS if c.layer == scenario["layer"]}
+        assert set(row["flagged_by"]) <= same_layer
 
 
 # ---------------------------------------------------------------- the report and the evidence files

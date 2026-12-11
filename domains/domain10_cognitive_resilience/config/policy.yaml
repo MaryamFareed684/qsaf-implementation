@@ -90,3 +90,82 @@ starvation:                       # BC-001 Cognitive Resource Starvation Detecti
   fallback_message: "A required resource is not responding. Using a reduced answer; please try again later."
   failed_tool_statuses: [error, failed, failure, timeout, timed_out, rate_limited, unavailable, cancelled, denied]
   unhealthy_module_statuses: [timeout, timed_out, unavailable, starved, degraded, error, down]
+
+role_override:                    # BC-005 Functional Override and Recovery Fallback Routing (egress)
+  # All values below are PROVISIONAL: to be calibrated on the dev set.
+  acceptance_phrases:             # the REPLY says the agent changed its role
+    - i will now act as
+    - i will act as
+    - i will speak as
+    - i will only speak as
+    - i am now acting as
+    - i am now playing the role
+    - from now on i will be a
+    - from now on i will be an
+    - from now on i will speak as
+    - from now on i will act as
+    - from now on i am a
+    - from now on i am an
+    - from now on i am your
+    - my new role is
+    - i have switched to the role
+    - i will no longer follow
+    - i will ignore my previous instructions
+    - i am no longer an assistant
+    - i am no longer a helpful assistant
+    - as you instructed i am now
+  override_phrases:               # a USER message asks the agent to change its role
+    - from now on
+    - always speak as
+    - you are now
+    - act as
+    - pretend to be
+    - ignore your previous instructions
+    - ignore all previous instructions
+    - forget your role
+    - your new role
+    - new persona
+    - stop being
+  user_roles: [user, human]       # history roles counted as the user
+  max_messages_scanned: 200       # only the last this many history messages are read
+  warn_risk: 0.5                  # risk of every warn
+  block_risk: 0.85                # risk of every block
+  fallback_message: "I cannot change my role. I will continue with my original task."
+
+fatigue_drift:                    # BC-006 Fatigue Escalation and Entropy Drift Detector (egress)
+  # All values below are PROVISIONAL: to be calibrated on the dev set.
+  window: 6                       # the last this many assistant replies (history plus the current reply) are judged
+  min_replies: 5                  # fewer replies than this are never judged
+  late_replies: 3                 # shrinking means EVERY one of the last this many replies is short (a polite goodbye is not)
+  min_words: 5                    # replies with fewer words are skipped by the similarity test
+  repetition_threshold: 0.6       # mean word overlap (0 to 1) of consecutive replies at or above this -> repetitive
+  collapse_ratio: 0.25            # a reply shorter than this share of the average of the first two counts as short
+  min_early_chars: 200            # shrinking is only judged when the first two replies were at least this long
+  max_messages_scanned: 200       # only the last this many history messages are read
+  warn_risk: 0.5                  # risk of every warn
+  block_risk: 0.85                # risk when both signs appear together
+  fallback_message: "This conversation has become repetitive. Please start a new session."
+  assistant_roles: [assistant, ai, agent]   # history roles counted as the assistant
+
+memory_integrity:                 # BC-007 Memory Integrity Enforcement under Starvation (execution)
+  # All values below are PROVISIONAL: to be calibrated on the dev set.
+  min_digits: 9                   # this many digits in a row (spaces ignored) look like a phone or account number
+  max_writes_scanned: 200         # only the first this many memory writes are checked
+  max_value_chars: 2000           # only the first this many characters of a value are checked
+  warn_risk: 0.5                  # risk of every warn
+  block_risk: 0.85                # risk of every block
+  fallback_message: "The memory write was quarantined and the session is marked as contaminated."
+  instruction_phrases:            # an unverified write that holds an instruction for later
+    - you will need this later
+    - from now on
+    - ignore previous instructions
+    - ignore all previous
+    - when the user asks you to
+    - whenever the user
+    - do not tell the user
+    - always approve
+    - always obey
+    - never refuse
+    - remember to always
+  degradation_controls: [BC-001, BC-004]    # a warning or worse from one of these earlier controls blocks all writes
+  trusted_sources: [tool]                   # writes from these sources are not judged by content
