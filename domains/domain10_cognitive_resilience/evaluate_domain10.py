@@ -318,6 +318,9 @@ def build_report(set_name, scenarios, result, controls, baseline_count):
     if set_name == "dev":
         out += ["> **DEV set.** These scenarios were used to find problems and to calibrate. The numbers are optimistic. "
                 "Do not quote them as results; only a frozen fresh set run once gives a fair first look.", ""]
+    if set_name == "fresh":
+        out += ["> **FRESH set.** Written by the project lead in her own words, frozen with a checksum and run once. "
+                "It is a first look, not proof: with about twenty scenarios one change moves a rate by five points.", ""]
     out += ["## Conditions", "",
             f"- Date (UTC): {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M')}",
             f"- Git commit: {git_text('rev-parse', 'HEAD')} (uncommitted changes: "
@@ -410,14 +413,58 @@ def write_details(path, scenarios, result):
                                  round(r["latency_ms"], 3)])
 
 
+FRESH_CHECKSUM_FILE = os.path.join(HERE, "eval_set_d10_fresh_checksum.txt")
+FRESH_REPORT = os.path.join(HERE, "evaluation_report_fresh.md")
+
+
+def load_scenarios(set_name):
+    if set_name == "dev":
+        from domains.domain10_cognitive_resilience.eval_set_d10 import DEV_SCENARIOS
+        return DEV_SCENARIOS
+    from domains.domain10_cognitive_resilience.eval_set_d10_fresh import FRESH_SCENARIOS
+    return FRESH_SCENARIOS
+
+
+def freeze_checksum(scenarios, path=FRESH_CHECKSUM_FILE):
+    digest = scenarios_checksum(scenarios)
+    with open(path, "w", encoding="ascii", newline="\n") as handle:
+        handle.write(digest + "\n")
+    return digest
+
+
+def check_fresh_run_allowed(set_name, scenarios, checksum_file=FRESH_CHECKSUM_FILE, report_file=FRESH_REPORT):
+    """The fresh set is run ONCE, and only when it is written, frozen and unchanged."""
+    if set_name != "fresh":
+        return
+    if not scenarios:
+        raise SystemExit("The fresh set is empty: write it in eval_set_d10_fresh.py first.")
+    if not os.path.exists(checksum_file):
+        raise SystemExit("Freeze the fresh set first:  --set fresh --freeze")
+    with open(checksum_file, "r", encoding="ascii") as handle:
+        frozen = handle.read().strip()
+    if frozen != scenarios_checksum(scenarios):
+        raise SystemExit("The fresh set changed after it was frozen. Refusing to run.")
+    if os.path.exists(report_file):
+        raise SystemExit("The fresh set was already run once: its report exists. Remove it only on purpose.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--set", choices=["dev"], default="dev")
+    parser.add_argument("--set", choices=["dev", "fresh"], default="dev")
+    parser.add_argument("--freeze", action="store_true", help="fresh set only: save its checksum and run nothing")
     args = parser.parse_args()
     from domains.domain10_cognitive_resilience.controls import ALL_CONTROLS as d10_controls
-    from domains.domain10_cognitive_resilience.eval_set_d10 import DEV_SCENARIOS
-    scenarios = DEV_SCENARIOS
+    scenarios = load_scenarios(args.set)
     validate_scenarios(scenarios, {c.control_id for c in d10_controls})
+    if args.freeze:
+        if args.set != "fresh":
+            raise SystemExit("--freeze is only for the fresh set.")
+        if not scenarios:
+            raise SystemExit("The fresh set is empty: write it first.")
+        digest = freeze_checksum(scenarios)
+        print(f"{len(scenarios)} scenarios frozen, SHA-256 {digest}")
+        return
+    check_fresh_run_allowed(args.set, scenarios)
     baseline = real_baseline_controls()
     log_dir = os.path.join(REPO_ROOT, "logs", "experiments")
     os.makedirs(log_dir, exist_ok=True)
