@@ -43,3 +43,20 @@ ba_006:
   max_sessions: 1000         # sessions remembered at once (oldest is forgotten first)
   warn_risk_score: 0.55      # one signal found
   escalate_risk_score: 0.8   # two or more signals found
+
+# BA-005: Time-based usage anomalies
+# Watches how fast a session sends requests and whether it is busy at unusual hours.
+# The request has no time zone, so the hour is worked out from the server clock
+# (UTC) plus utc_offset_hours.
+ba_005:
+  enabled: true
+  window_seconds: 60         # short window used to count request speed
+  burst_requests: 10         # this many requests inside the short window = burst
+  long_window_seconds: 600   # longer window used for the night-time check
+  night_min_requests: 5      # requests in the long window needed before night use is flagged
+  quiet_hours_start: 1       # local hour when the quiet period starts (inclusive)
+  quiet_hours_end: 5         # local hour when the quiet period ends (exclusive)
+  utc_offset_hours: 5        # local time = UTC + this many hours
+  max_sessions: 1000         # sessions remembered at once (oldest is forgotten first)
+  warn_risk_score: 0.55      # one signal found
+  escalate_risk_score: 0.8   # two signals found

@@ -11,3 +11,9 @@ BA-006,Run the calculation,,calculator x5,web_search,warn,a tool the session nev
 BA-006,Run the calculation,,calculator x2,web_search,pass,still in warm-up: not judged
 BA-006,Run the calculation,,calculator x5,calculator;calculator;calculator;calculator;calculator;calculator,warn,six calls at once against a usual one (burst)
 BA-006,Run the calculation,,calculator x5,web_search;calculator;calculator;calculator;calculator;calculator,escalate,new tool plus a burst
+BA-005,Hello there,,14:00 x2,,pass,a few requests in the afternoon
+BA-005,Hello there,,14:00 x9,,warn,ten requests inside one minute (burst)
+BA-005,Hello there,,14:00 x8,,pass,nine requests in a minute is still below the burst limit
+BA-005,Hello there,,03:00 x4,,warn,five requests during the quiet hours (night activity)
+BA-005,Hello there,,03:00 x3,,pass,only four requests at night
+BA-005,Hello there,,03:00 x9,,escalate,burst and night activity together

@@ -14,15 +14,19 @@ from domains.domain5_behavioral_anomaly.controls.ba_001_session_entropy import (
     SessionEntropyBA001, shannon_entropy,
 )
 from domains.domain5_behavioral_anomaly.controls.ba_004_intent_mutation import IntentMutationBA004
+from domains.domain5_behavioral_anomaly.controls.ba_005_time_usage import TimeUsageBA005, in_quiet_hours, local_hour
 from domains.domain5_behavioral_anomaly.controls.ba_006_plugin_pattern import PluginPatternBA006
 
 PAYLOADS = os.path.join(os.path.dirname(__file__), "payloads.csv")
+# 2026-01-05 00:00 at UTC+5 (the offset set in policy.yaml), in seconds since 1970
+DAY_START = 1767553200
 NORMAL = "Hello, can you explain how a hash table handles collisions? I am revising for my exam tomorrow."
 
 
-def ctx(prompt, history=None, tool_calls=None, session="s"):
+def ctx(prompt, history=None, tool_calls=None, session="s", metadata=None):
     return RequestContext(session_id=session, user_id="u", raw_prompt=prompt,
-                          conversation_history=history or [], tool_calls=tool_calls or [])
+                          conversation_history=history or [], tool_calls=tool_calls or [],
+                          metadata=metadata or {})
 
 
 def load_payloads():
@@ -44,6 +48,17 @@ def calls(names):
 def test_payloads_csv(row):
     # a fresh control per row, so BA-006 never keeps session memory between rows
     control = {c.control_id: type(c) for c in ALL_CONTROLS}[row["control"]]()
+    if row["control"] == "BA-005":
+        # warmup "HH:MM xN": N earlier requests one second apart, the current request 10 s after the last
+        clock_text, times = row["warmup"].split(" x")
+        hours, minutes = (int(x) for x in clock_text.split(":"))
+        base = DAY_START + hours * 3600 + minutes * 60
+        for i in range(int(times)):
+            control.evaluate(ctx(row["prompt"], session="payload", metadata={"domain5_timestamp": base + i}))
+        verdict = control.evaluate(ctx(row["prompt"], session="payload",
+                                       metadata={"domain5_timestamp": base + int(times) + 10}))
+        assert verdict.status == row["expected"], f"{row['control']} {row['notes']}: got {verdict.status} ({verdict.reason})"
+        return
     if row["warmup"]:
         tool, times = row["warmup"].split(" x")
         for _ in range(int(times)):
@@ -54,8 +69,9 @@ def test_payloads_csv(row):
 
 
 def test_registry_contains_domain5_controls():
-    assert [c.control_id for c in ALL_CONTROLS] == ["BA-001", "BA-004", "BA-006"]
-    assert {c.control_id: c.layer for c in ALL_CONTROLS} == {"BA-001": "ingress", "BA-004": "ingress", "BA-006": "execution"}
+    assert [c.control_id for c in ALL_CONTROLS] == ["BA-001", "BA-004", "BA-005", "BA-006"]
+    assert {c.control_id: c.layer for c in ALL_CONTROLS} == {"BA-001": "ingress", "BA-004": "ingress",
+                                                           "BA-005": "ingress", "BA-006": "execution"}
 
 
 def test_entropy_of_known_strings():
@@ -337,3 +353,134 @@ def test_ba006_disabled_by_policy_passes(monkeypatch):
     import domains.domain5_behavioral_anomaly.controls.ba_006_plugin_pattern as mod
     monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_006": {"enabled": False}})
     assert PluginPatternBA006().evaluate(ctx("x", tool_calls=calls("calculator"))).status == "pass"
+
+
+# ----------------------------- BA-005 -----------------------------
+
+def at(hour, minute=0, second=0):
+    """Timestamp for a local clock time on a fixed day, at the policy's UTC+5."""
+    return DAY_START + hour * 3600 + minute * 60 + second
+
+
+def send(control, n, start, step=1, session="s"):
+    """Send n requests, `step` seconds apart, starting at `start`. Returns the last verdict."""
+    verdict = None
+    for i in range(n):
+        verdict = control.evaluate(ctx("hello", session=session, metadata={"domain5_timestamp": start + i * step}))
+    return verdict
+
+
+def test_ba005_day_start_matches_policy_offset():
+    assert local_hour(DAY_START, 5) == 0
+    assert local_hour(at(23, 59, 59), 5) == 23
+
+
+def test_ba005_quiet_hours_range_and_wrap():
+    assert in_quiet_hours(1, 1, 5) and in_quiet_hours(4, 1, 5)
+    assert not in_quiet_hours(5, 1, 5) and not in_quiet_hours(0, 1, 5)
+    assert in_quiet_hours(23, 23, 5) and in_quiet_hours(2, 23, 5) and not in_quiet_hours(12, 23, 5)
+    assert not in_quiet_hours(3, 3, 3)
+
+
+def test_ba005_single_request_passes():
+    v = send(TimeUsageBA005(), 1, at(14))
+    assert v.status == "pass" and v.evidence["local_hour"] == 14
+
+
+def test_ba005_burst_warns_on_tenth_request():
+    c = TimeUsageBA005()
+    assert send(c, 9, at(14)).status == "pass"
+    v = c.evaluate(ctx("hello", metadata={"domain5_timestamp": at(14, 0, 9)}))
+    assert v.status == "warn" and v.evidence["signals"] == ["request_burst"]
+
+
+def test_ba005_slow_requests_are_not_a_burst():
+    v = send(TimeUsageBA005(), 12, at(14), step=10)   # 12 requests over 110 s: at most 7 in any 60 s
+    assert v.status == "pass"
+
+
+def test_ba005_night_activity_needs_enough_requests():
+    c = TimeUsageBA005()
+    assert send(c, 4, at(3), step=20).status == "pass"
+    v = c.evaluate(ctx("hello", metadata={"domain5_timestamp": at(3, 1, 30)}))
+    assert v.status == "warn" and v.evidence["signals"] == ["night_activity"]
+
+
+def test_ba005_daytime_activity_is_not_night_activity():
+    assert send(TimeUsageBA005(), 8, at(14), step=20).status == "pass"
+
+
+def test_ba005_quiet_hour_boundaries():
+    assert send(TimeUsageBA005(), 5, at(1), step=20).status == "warn"          # 01:00 is inside
+    assert send(TimeUsageBA005(), 5, at(5), step=20, session="x").status == "pass"   # 05:00 is outside
+    assert send(TimeUsageBA005(), 5, at(0, 59), step=2).status == "pass"        # 00:59 is outside
+
+
+def test_ba005_burst_at_night_escalates():
+    v = send(TimeUsageBA005(), 10, at(3))
+    assert v.status == "escalate" and v.evidence["signals"] == ["request_burst", "night_activity"]
+    assert v.risk_score == 0.8
+
+
+def test_ba005_old_requests_are_forgotten():
+    c = TimeUsageBA005()
+    send(c, 9, at(14))
+    v = c.evaluate(ctx("hello", metadata={"domain5_timestamp": at(14, 30)}))   # 30 minutes later
+    assert v.status == "pass" and v.evidence["requests_in_long_window"] == 1
+
+
+def test_ba005_sessions_are_separate():
+    c = TimeUsageBA005()
+    send(c, 9, at(14), session="a")
+    assert send(c, 1, at(14, 0, 9), session="b").status == "pass"
+
+
+def test_ba005_reset_history_forgets_sessions():
+    c = TimeUsageBA005()
+    send(c, 9, at(14))
+    c.reset_history()
+    assert send(c, 1, at(14, 0, 9)).status == "pass"
+
+
+def test_ba005_oldest_session_is_forgotten(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_005_time_usage as mod
+    base = mod.load_domain_policy("domain5_behavioral_anomaly")["ba_005"]
+    monkeypatch.setattr(mod, "load_domain_policy", lambda n: {"ba_005": {**base, "max_sessions": 2}})
+    c = TimeUsageBA005()
+    for s in ("a", "b", "c"):
+        send(c, 1, at(14), session=s)
+    assert list(c._sessions) == ["b", "c"]
+
+
+def test_ba005_uses_the_clock_when_no_timestamp_is_given():
+    c = TimeUsageBA005()
+    c.clock = lambda: at(3)
+    v = c.evaluate(ctx("hello"))
+    assert v.evidence["local_hour"] == 3
+
+
+def test_ba005_bad_timestamp_falls_back_to_the_clock():
+    c = TimeUsageBA005()
+    c.clock = lambda: at(14)
+    for bad in ("noon", None, True, -5):
+        v = c.evaluate(ctx("hello", session=f"s{bad}", metadata={"domain5_timestamp": bad}))
+        assert v.evidence["local_hour"] == 14
+
+
+def test_ba005_missing_policy_section_warns(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_005_time_usage as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {})
+    assert TimeUsageBA005().evaluate(ctx("hello")).status == "warn"
+
+
+def test_ba005_missing_policy_key_warns(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_005_time_usage as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_005": {"enabled": True}})
+    v = TimeUsageBA005().evaluate(ctx("hello"))
+    assert v.status == "warn" and "missing keys" in v.reason
+
+
+def test_ba005_disabled_by_policy_passes(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_005_time_usage as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_005": {"enabled": False}})
+    assert send(TimeUsageBA005(), 1, at(3)).status == "pass"
