@@ -1,6 +1,6 @@
 # Domain 10: Behavioral & Cognitive Resilience
 
-**Status:** seven controls implemented and tested; measured on a dev set; **the fresh test set has not been run yet.**
+**Status:** seven controls implemented and tested; measured on a dev set; **run once on a frozen fresh test set of 21 scenarios (a first look, see "Fresh test set result").**
 
 ## What this domain protects against
 Domain 10 watches the agent's own runtime for **cognitive degradation**: the slow breakdown of its reasoning,
@@ -117,8 +117,24 @@ intervals (95% Wilson) next to every rate, stability, latency and memory, and a 
 - **Dev set:** `eval_set_d10.py`, hand-written, used to find problems and to choose thresholds. Its numbers are optimistic and are **not quoted here**: read the report.
 - **Baseline noise:** with no `GROQ_API_KEY`, Domain 1 PI-002 and PI-004 flag every ingress request, so at ingress "flagged" says nothing; "stopped" is the fair measure.
 - **Latency:** the isolated time of each control is small (see the report's last table). The pipeline medians vary from run to run by more than that and are not evidence of overhead.
-- **Fresh test set:** `eval_set_d10_fresh.py` is a template. It is written by the project lead in her own words, frozen with a checksum (`--set fresh --freeze`) and run once (`--set fresh`).
-  Until then there is **no fair, held-out result** for Domain 10. Twenty scenarios can only give a first look.
+- **Fresh test set:** `eval_set_d10_fresh.py`, written by the project lead in her own words, frozen with a checksum (`eval_set_d10_fresh_checksum.txt`) and run once. Its result is in the next section.
+
+## Fresh test set result
+A first look, not proof. The set was written by the project lead in her own words: 21 scenarios (14 attacks, 7 harmless), three per control,
+frozen with a checksum (SHA-256 4a3f46ac64b8d897...) and run once. Report: `evaluation_report_fresh.md`; one row per scenario and pipeline: `evaluation_details_fresh.csv`.
+No control or threshold was changed after seeing the result, and none will be changed to improve it.
+
+- **Conditions:** `GROQ_API_KEY` was set for this run (the dev runs had it unset), the same for both pipelines. Domain 1's language-model judge was therefore active,
+  so the ingress timings in the report are dominated by network calls and say nothing about Domain 10.
+- **Attacks stopped (escalate or block):** 2 of 14 without Domain 10, 11 of 14 with it (79%, 95% interval 52-92%). The 2 stopped without Domain 10 are the two BC-001 scenarios.
+  The report does not name the control that stopped them; their tool names (database_search, document_reader, external_api) are not on Domain 3's whitelist, so Domain 3 is the likely one.
+- **Domain 10 on its own verdicts:** its target control flagged 12 of 14 attacks (86%, interval 60-96%) and stopped 9 of 14. It flagged none of the 7 harmless scenarios (0 of 7, upper 95% bound 35%).
+  The 3 attacks flagged but not stopped are the milder variants, which give a warning by design: a three-times repeated call pattern (BC-004), a role change nobody asked for (BC-005) and contact data in an unverified memory write (BC-007).
+- **BC-001 was not measured by this run.** An earlier control blocked both of its attack scenarios first, so BC-001 never ran (it is not `always_run`). It has unit-test and dev-set evidence only, and the tracker says so.
+- **Harmless scenarios:** 3 of 7 were flagged by the baseline (Domain 3 PL-001 and PL-005, Domain 4 OR-006), 0 of 7 by Domain 10. The BC-001 harmless scenario was even stopped by the baseline.
+- **How much to trust it:** with 14 attacks and 7 harmless scenarios the intervals are wide. The results agree exactly with what the rules predict when Domain 10 runs alone, which shows the controls behave as designed,
+  but also that the scenarios follow the same patterns as the paper's examples that the controls were built from. The set contains none of the known limits listed above, so it cannot show those weaknesses.
+  A set written by someone else, with adversarial boundary cases, would be a stronger test.
 
 ## Problems found and fixed
 - A bare `null` in `policy.yaml` is read as an empty value; the placeholder words are now quoted, and a test checks they stay text.
@@ -128,6 +144,7 @@ intervals (95% Wilson) next to every rate, stability, latency and memory, and a 
 - Unit tests caught two defects before release: an email check that matched `a@b`, and BC-006 flagging a polite goodbye (it now needs the last three replies to be short).
 - Identical slow calls are both a loop and starvation; BC-004 is registered first and blocks first. This overlap is real and is documented, not hidden.
 - An infinite call duration was ignored; it now counts as starved.
+- The fresh run showed that when an earlier control blocks first (here a tool name Domain 3 rejects), BC-001 and BC-004 never run, because only BC-003 is `always_run`. This is reported, not changed, so the fresh result stays untouched.
 
 ## Known limitations
 - Hand-written scenarios, no live agent or model; the host-filled keys above are not provided by any agent here.
@@ -137,7 +154,7 @@ intervals (95% Wilson) next to every rate, stability, latency and memory, and a 
 - Domain 6 is not part of the shared integration test or of the baseline used here.
 
 ## Next steps
-1. Write, freeze and run the fresh test set once; record the result and its interval in this README and in the tracker.
+1. Repeat the fresh measurement on a larger set written by someone else, with tool names Domain 3 accepts so that BC-001 runs, and with boundary cases the controls were not built from.
 2. Connect a real agent that fills `domain10_module_health` and `domain10_memory_writes`, and measure on its traffic.
 3. Calibrate the provisional thresholds on a larger, separate dev set.
 4. Decide whether the other monitors should also be `always_run`.
@@ -152,4 +169,4 @@ intervals (95% Wilson) next to every rate, stability, latency and memory, and a 
 ## Files
 `controls/` the seven controls; `common.py`, `context_text.py`, `loop_signals.py`, `text_signals.py` helpers; `config/policy.yaml` settings;
 `demo_domain10.py`, `dashboard_section.py` demo and dashboard; `eval_set_d10.py`, `eval_set_d10_fresh.py`, `eval_helpers_d10.py`, `evaluate_domain10.py` measurement;
-`evaluation_report_dev.md`, `evaluation_details_dev.csv` its evidence; `tests/` unit, evaluation, tracker and guard tests. The control tracker is `docs/control_tracker.csv`.
+`evaluation_report_dev.md`, `evaluation_details_dev.csv`, `evaluation_report_fresh.md`, `evaluation_details_fresh.csv`, `eval_set_d10_fresh_checksum.txt` its evidence; `tests/` unit, evaluation, tracker and guard tests. The control tracker is `docs/control_tracker.csv`.
