@@ -1,1 +1,144 @@
-# Policy thresholds for Domain 8 — to be filled in Phase 3
+# domains/domain8_data_governance/config/policy.yaml
+# Settings for Domain 8: Data Governance & Retention (DG-001 to DG-007)
+# Each control reads ITS OWN section below via core.policy_loader.
+#
+# NOTE: every number, label and pattern here is the TEAM'S OWN design. The QSAF Control Book only gives
+# a one-line description per control. Retention periods are examples: your organisation's legal and
+# privacy team must decide the real ones.
+
+# --------------------------------------------------------------------------------------------
+# Shared by all Domain 8 controls
+# --------------------------------------------------------------------------------------------
+governance:
+  record_kinds: [prompt, response, embedding, log, other]
+
+  # The host application tells Domain 8 what it stored and who asked for erasure, using these
+  # RequestContext.metadata keys:
+  #   stored_refs     = list of {"kind": "prompt", "store": "<store name>", "key": "<record key>"}
+  #                     (embeddings may add "source_store" and "source_key")
+  #   erasure_request = {"subject_id": "<user id>", "request_id": "<ticket id>"}
+  #   classification  = optional manual label (it can RAISE a label, never lower one)
+  metadata_keys:
+    stored_refs: domain8_stored_refs
+    erasure_request: domain8_erasure_request
+    classification: domain8_classification
+
+  # Records never keep a raw user id: they keep a pseudonym (HMAC with this secret, or plain SHA-256 if no key).
+  pseudonym:
+    key_env_var: QSAF_DATA_GOV_KEY
+    hash_chars: 32
+
+  classification:
+    labels: [public, internal, confidential, restricted]     # least to most sensitive
+    default_label: internal                                   # used when nothing sensitive is found
+    doc_label_fields: [classification, label]                 # a retrieved document may carry its own label
+    # Rules run in this order; text matched by an earlier rule is not matched again.
+    rules:
+      - id: DC-01
+        category: private_key
+        label: restricted
+        pattern: '-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----'
+      - id: DC-02
+        category: api_key
+        label: restricted
+        pattern: '\b(?:sk[-_](?:live|test)?[-_]?[A-Za-z0-9]{12,}|gsk_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|xox[baprs]-[A-Za-z0-9-]{10,})\b'
+      - id: DC-03
+        category: credential
+        label: restricted
+        pattern: '(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*[\x27"]?(?=\S*[A-Za-z0-9])[^\s\x27"]{6,}'
+      - id: DC-04
+        category: national_id
+        label: restricted
+        pattern: '\b\d{5}-\d{7}-\d\b|\b\d{3}-\d{2}-\d{4}\b'
+      - id: DC-05
+        category: card_number
+        label: restricted
+        validator: luhn
+        pattern: '\b(?:\d[ -]?){13,19}\b'
+      - id: DC-06
+        category: bank_account
+        label: restricted
+        pattern: '\bPK\d{2}[A-Z]{4}\d{16}\b'
+      - id: DC-07
+        category: phone_number
+        label: confidential
+        pattern: '\+\d{1,3}[\s-]?\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b|\b\d{3}[\s.-]\d{3,4}[\s.-]\d{4}\b|\b03\d{2}[\s-]?\d{7}\b'
+      - id: DC-08
+        category: email_address
+        label: confidential
+        pattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+
+# --------------------------------------------------------------------------------------------
+# DG-001: Prompt & response TTL policies (auditable)
+#   Every stored prompt and reply gets an expiry date from its classification, and expired ones are deleted.
+# --------------------------------------------------------------------------------------------
+dg_001_prompt_response_ttl:
+  enabled: true
+  ttl_days:                      # how long data is kept, by kind and label (days; fractions allowed)
+    prompt:   {public: 365, internal: 90, confidential: 30, restricted: 7}
+    response: {public: 365, internal: 90, confidential: 30, restricted: 7}
+  max_purge_per_request: 50      # speed limit: expired records deleted per request (the rest wait for the next one)
+
+# --------------------------------------------------------------------------------------------
+# DG-002: Embedding store expiry rules (auditable)
+#   Embeddings can leak the text they came from, so they expire too, and never outlive their source.
+# --------------------------------------------------------------------------------------------
+dg_002_embedding_expiry:
+  enabled: true
+  ttl_days: {public: 180, internal: 90, confidential: 30, restricted: 7}
+  max_ttl_days: 180              # hard ceiling for any embedding
+  cap_to_source: true            # an embedding expires no later than the text it was built from
+  max_purge_per_request: 50
+
+# --------------------------------------------------------------------------------------------
+# DG-003: Data classification tagging (auditable)
+# --------------------------------------------------------------------------------------------
+dg_003_classification_tagging:
+  enabled: true
+  warn_at_label: restricted      # data at this label or higher raises a warning (special handling needed)
+  warn_on_downgrade_attempt: true   # a manual label LOWER than what was detected is refused and reported
+
+# --------------------------------------------------------------------------------------------
+# DG-004: Log retention governance (auditable)
+#   mode: report  -> only count log entries older than the limit (safe default)
+#   mode: enforce -> rewrite the log file without them
+#   Only files inside allowed_roots can be touched (relative to the repository root).
+# --------------------------------------------------------------------------------------------
+dg_004_log_retention:
+  enabled: true
+  mode: report
+  allowed_roots: [logs]
+  logs:
+    - name: audit_log
+      path: logs/audit/qsaf_audit_log.jsonl
+      timestamp_field: logged_at       # the shared logger writes an ISO timestamp here
+      retention_days: 365
+
+# --------------------------------------------------------------------------------------------
+# DG-005: Right-to-erase (GDPR) compliance (auditable)
+# --------------------------------------------------------------------------------------------
+dg_005_right_to_erase:
+  enabled: true
+  max_records_per_request: 500   # records erased per call; a bigger backlog continues on the next call
+  erase_from_logs: false         # true = also remove the subject's sessions from the log files named in DG-004
+                                 # (off by default: it edits the shared audit log, so the team must agree first)
+  session_field: session_id      # log field that identifies a session
+
+# --------------------------------------------------------------------------------------------
+# DG-006: Retention-aware monitoring (auditable)
+# --------------------------------------------------------------------------------------------
+dg_006_retention_monitoring:
+  enabled: true
+  overdue_grace_seconds: 3600    # a record is "overdue" this long after its expiry without being deleted
+  critical_overdue_days: 7       # overdue longer than this = escalate
+  erasure_deadline_days: 30      # an erasure request open longer than this = escalate (GDPR: about one month)
+  sample_size: 3                 # how many example record ids to show in the evidence
+
+# --------------------------------------------------------------------------------------------
+# DG-007: Sensitive data auto-deletion (auditable)
+# --------------------------------------------------------------------------------------------
+dg_007_sensitive_auto_deletion:
+  enabled: true
+  labels: [restricted]           # data with these labels is deleted automatically
+  delete_after_seconds: 0        # 0 = delete as soon as the request has been processed
+  max_per_request: 50
