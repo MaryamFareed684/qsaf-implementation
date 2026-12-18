@@ -126,12 +126,21 @@ def private_audit_log(path):
             handle.write(json.dumps({"session": result.session_id, "final": result.final_status,
                                      "blocked_by": result.blocked_by}) + "\n")
 
-    saved = (orch_module.log_verdict, orch_module.log_pipeline_result)
-    orch_module.log_verdict, orch_module.log_pipeline_result = log_verdict, log_pipeline_result
+    def log_coverage(session_id, scope, coverage):
+        if handle:
+            handle.write(json.dumps({"session": session_id, "coverage_scope": scope,
+                                     "registered": coverage.get("registered"),
+                                     "executed": coverage.get("executed"),
+                                     "skipped": coverage.get("skipped"),
+                                     "degraded": coverage.get("degraded")}) + "\n")
+
+    saved = (orch_module.log_verdict, orch_module.log_pipeline_result, orch_module.log_coverage)
+    orch_module.log_verdict, orch_module.log_pipeline_result, orch_module.log_coverage = (
+        log_verdict, log_pipeline_result, log_coverage)
     try:
         yield
     finally:
-        orch_module.log_verdict, orch_module.log_pipeline_result = saved
+        orch_module.log_verdict, orch_module.log_pipeline_result, orch_module.log_coverage = saved
         if handle:
             handle.close()
 
