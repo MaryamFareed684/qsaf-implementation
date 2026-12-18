@@ -15,12 +15,38 @@ Usage:
 from core.control_base import Control
 from core.models import RequestContext, Verdict, PipelineResult
 from core.risk_engine import aggregate
-from core.logger import log_verdict, log_pipeline_result
+from core.logger import log_verdict, log_pipeline_result, log_coverage
+
+
+# Reasons a registered control did not run (written to the coverage record).
+SKIP_EARLY_BLOCK = "early_block"                    # an earlier control in the same layer blocked
+SKIP_EARLIER_LAYER_BLOCKED = "earlier_layer_blocked"  # a previous layer blocked, this layer never ran
+SKIP_LAYER_NOT_INVOKED = "layer_not_invoked"        # e.g. continuous / infra layer, not called by run_full_pipeline
+STANDARD_LAYERS = ("ingress", "execution", "egress")
+
+
+def build_layer_coverage(layer: str, registered: int, verdicts: list, skipped: list) -> dict:
+    """Coverage of ONE layer run. eligible = every control registered for the
+    layer, because the layer was actually invoked. degraded = controls that
+    returned status "not_evaluated" (a missing dependency)."""
+    degraded = [v.control_id for v in verdicts if v.status == "not_evaluated"]
+    return {
+        "layer": layer,
+        "registered": registered,
+        "eligible": registered,
+        "executed": len(verdicts),
+        "degraded": len(degraded),
+        "skipped": len(skipped),
+        "executed_controls": [v.control_id for v in verdicts],
+        "degraded_controls": degraded,
+        "skipped_controls": list(skipped),
+    }
 
 
 class Orchestrator:
     def __init__(self):
         self._controls: list[Control] = []
+        self.last_coverage: dict = {}   # coverage summary of the last run_full_pipeline call
 
     def register(self, control: Control):
         """Every domain calls this once per control, at startup, to plug in."""
@@ -44,20 +70,88 @@ class Orchestrator:
         always_run = True (monitoring controls that must still see the request).
         """
         verdicts: list[Verdict] = []
-        blocked = False
-        for control in self.controls_for_layer(layer):
-            if blocked and not getattr(control, "always_run", False):
+        skipped: list[dict] = []
+        blocker_id = None
+        registered = self.controls_for_layer(layer)
+        for control in registered:
+            if blocker_id is not None and not getattr(control, "always_run", False):
+                skipped.append(
+                    {
+                        "control_id": control.control_id,
+                        "reason": SKIP_EARLY_BLOCK,
+                        "detail": f"skipped because {blocker_id} blocked earlier in this layer",
+                    }
+                )
                 continue
             ctx.metadata["prior_verdicts"] = list(verdicts)
             verdict = control.safe_evaluate(ctx)
             log_verdict(ctx.session_id, verdict)
             verdicts.append(verdict)
-            if verdict.status == "block":
-                blocked = True
+            if verdict.status == "block" and blocker_id is None:
+                blocker_id = control.control_id
 
         result = aggregate(ctx.session_id, verdicts)
+        result.coverage = build_layer_coverage(layer, len(registered), verdicts, skipped)
         log_pipeline_result(result)
+        log_coverage(ctx.session_id, layer, result.coverage)
         return result
+
+    def coverage_summary(self, results: dict, not_implemented_domains=()) -> dict:
+        """Coverage of a whole run: registered / eligible / executed / degraded /
+        skipped, with a reason for every skipped control.
+        eligible = controls in layers that were reached in this run.
+        Invariant: registered == executed + skipped."""
+        executed: list = []
+        degraded: list = []
+        skipped: list = []
+        eligible = 0
+        for layer in STANDARD_LAYERS:
+            layer_controls = self.controls_for_layer(layer)
+            result = results.get(layer)
+            if result is None:
+                for c in layer_controls:
+                    skipped.append(
+                        {
+                            "control_id": c.control_id,
+                            "reason": SKIP_EARLIER_LAYER_BLOCKED,
+                            "detail": f"{layer} layer did not run because an earlier layer blocked",
+                        }
+                    )
+                continue
+            cov = result.coverage or {}
+            eligible += len(layer_controls)
+            executed += cov.get("executed_controls", [])
+            degraded += cov.get("degraded_controls", [])
+            skipped += cov.get("skipped_controls", [])
+        for c in self._controls:
+            if c.layer not in STANDARD_LAYERS:
+                skipped.append(
+                    {
+                        "control_id": c.control_id,
+                        "reason": SKIP_LAYER_NOT_INVOKED,
+                        "detail": f"{c.layer} layer is not invoked by run_full_pipeline",
+                    }
+                )
+        by_reason: dict = {}
+        for s in skipped:
+            by_reason[s["reason"]] = by_reason.get(s["reason"], 0) + 1
+        return {
+            "registered": len(self._controls),
+            "eligible": eligible,
+            "executed": len(executed),
+            "degraded": len(degraded),
+            "skipped": len(skipped),
+            "skipped_by_reason": by_reason,
+            "executed_controls": executed,
+            "degraded_controls": degraded,
+            "skipped_controls": skipped,
+            "not_implemented_domains": list(not_implemented_domains),
+        }
+
+    def _finish(self, ctx: RequestContext, results: dict) -> dict:
+        self.last_coverage = self.coverage_summary(results)
+        log_coverage(ctx.session_id, "pipeline", self.last_coverage)
+        return results
 
     def run_full_pipeline(self, ctx: RequestContext) -> dict[str, PipelineResult]:
         """
@@ -72,14 +166,14 @@ class Orchestrator:
 
         results["ingress"] = self.run_layer("ingress", ctx)
         if results["ingress"].final_status == "block":
-            return results
+            return self._finish(ctx, results)
 
         # ctx.tool_calls / ctx.agent_output would be filled in by the demo
         # agent between these two calls in a real run.
 
         results["execution"] = self.run_layer("execution", ctx)
         if results["execution"].final_status == "block":
-            return results
+            return self._finish(ctx, results)
 
         results["egress"] = self.run_layer("egress", ctx)
-        return results
+        return self._finish(ctx, results)

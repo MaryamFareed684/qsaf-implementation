@@ -81,3 +81,6 @@ class PipelineResult:
     overall_risk_score: float
     verdicts: list[Verdict] = field(default_factory=list)
     blocked_by: Optional[str] = None   # control_id that caused a block, if any
+    # Coverage record for this layer: registered / eligible / executed / degraded /
+    # skipped (with a reason for every skipped control). Filled by the orchestrator.
+    coverage: dict = field(default_factory=dict)

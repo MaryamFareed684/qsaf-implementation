@@ -51,6 +51,19 @@ def log_pipeline_result(result: PipelineResult):
     )
 
 
+def log_coverage(session_id: str, scope: str, coverage: dict):
+    """Records which controls ran / were skipped / were degraded, and why.
+    scope is a layer name ("ingress", ...) or "pipeline" for a whole run."""
+    _write(
+        {
+            "type": "coverage",
+            "session_id": session_id,
+            "scope": scope,
+            "coverage": coverage,
+        }
+    )
+
+
 def read_recent_logs(n: int = 50) -> list[dict]:
     """Used by the dashboard to show recent activity."""
     if not os.path.exists(LOG_FILE):
