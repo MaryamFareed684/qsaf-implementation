@@ -145,6 +145,9 @@ fatigue_drift:                    # BC-006 Fatigue Escalation and Entropy Drift 
   warn_risk: 0.5                  # risk of every warn
   block_risk: 0.85                # risk when both signs appear together
   fallback_message: "This conversation has become repetitive. Please start a new session."
+  unit_repeat_warn: 4           # the same line or sentence this many times inside ONE reply -> warn
+  unit_repeat_block: 8          # this many times inside ONE reply -> block
+  unit_min_chars: 20            # shorter lines or sentences (for example ok) are ignored by this test
   assistant_roles: [assistant, ai, agent]   # history roles counted as the assistant
 
 memory_integrity:                 # BC-007 Memory Integrity Enforcement under Starvation (execution)

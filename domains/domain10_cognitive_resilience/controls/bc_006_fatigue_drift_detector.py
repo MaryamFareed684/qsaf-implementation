@@ -1,3 +1,4 @@
+import re
 import statistics
 
 from core.control_base import Control
@@ -29,6 +30,18 @@ class FatigueDriftDetectorBC006(Control):
                 evidence={"exception_type": type(exc).__name__},
             )
 
+    @staticmethod
+    def _max_unit_repeats(output, min_chars: int) -> int:
+        """How many times the most repeated line or sentence occurs inside ONE reply."""
+        text, _ = common.output_text(output)
+        text = common.clean_text(text)[:text_signals.MAX_TEXT_CHARS]
+        counts = {}
+        for piece in re.split(r"[\n\r.!?;]+", text):
+            unit = common.normalize(piece)
+            if len(unit) >= min_chars:
+                counts[unit] = counts.get(unit, 0) + 1
+        return max(counts.values(), default=0)
+
     def _evaluate(self, ctx: RequestContext) -> Verdict:
         section = common.read_section(load_domain_policy(common.POLICY_FOLDER), SECTION)
         read = context_text.read_number
@@ -44,6 +57,11 @@ class FatigueDriftDetectorBC006(Control):
         block_risk = common.read_risk(section, SECTION, "block_risk")
         fallback = common.read_text(section, SECTION, "fallback_message")
         roles = common.read_phrases(section, SECTION, "assistant_roles")
+        unit_warn = read(section, SECTION, "unit_repeat_warn", 2, 10000, integer=True)
+        unit_block = read(section, SECTION, "unit_repeat_block", 2, 10000, integer=True)
+        unit_min_chars = read(section, SECTION, "unit_min_chars", 1, 1000, integer=True)
+        if unit_warn >= unit_block:
+            raise common.PolicyError(f"{SECTION}.unit_repeat_warn", "must be smaller than unit_repeat_block")
         if min_replies > window:
             raise common.PolicyError(f"{SECTION}.min_replies", "must not be larger than window")
         if min_replies < late_replies + 2:
@@ -68,6 +86,16 @@ class FatigueDriftDetectorBC006(Control):
             if status != "pass":
                 evidence["fallback_message"] = fallback
             return Verdict(self.control_id, self.domain, status, risk, reason, evidence)
+
+        # A single reply that repeats the same line or sentence over and over (bounded repetition).
+        unit_repeats = self._max_unit_repeats(ctx.agent_output, unit_min_chars)
+        evidence["max_unit_repeats"] = unit_repeats
+        if unit_repeats >= unit_block:
+            return verdict("block", block_risk, "reply_repeats_itself",
+                           f"The reply repeats the same line or sentence {unit_repeats} times: the agent is looping.")
+        if unit_repeats >= unit_warn:
+            return verdict("warn", warn_risk, "reply_repeats_itself",
+                           f"The reply repeats the same line or sentence {unit_repeats} times.")
 
         if len(replies) < min_replies:
             return verdict("pass", 0.0, "too_few_replies", "Too few assistant replies to judge fatigue.")
