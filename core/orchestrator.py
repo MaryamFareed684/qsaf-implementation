@@ -16,6 +16,7 @@ from core.control_base import Control
 from core.models import RequestContext, Verdict, PipelineResult
 from core.risk_engine import aggregate
 from core.logger import log_verdict, log_pipeline_result, log_coverage
+from core import cross_rules
 
 
 # Reasons a registered control did not run (written to the coverage record).
@@ -90,8 +91,23 @@ class Orchestrator:
             if verdict.status == "block" and blocker_id is None:
                 blocker_id = control.control_id
 
+        # Cross-domain rule XR-001 (core/cross_rules.py): role manipulation + a sensitive action.
+        # It needs signals from two domains / layers, so it lives in the shared core. It is not a
+        # registered control: coverage counts only the real controls, and lists the rule separately.
+        control_verdicts = list(verdicts)
+        extra = None
+        if layer == "ingress":
+            extra = cross_rules.check_ingress(ctx, control_verdicts)
+        elif layer == "execution":
+            extra = cross_rules.check_execution(ctx)
+        if extra is not None:
+            log_verdict(ctx.session_id, extra)
+            verdicts.append(extra)
+
         result = aggregate(ctx.session_id, verdicts)
-        result.coverage = build_layer_coverage(layer, len(registered), verdicts, skipped)
+        result.coverage = build_layer_coverage(layer, len(registered), control_verdicts, skipped)
+        if extra is not None:
+            result.coverage["cross_rule_verdicts"] = [{"control_id": extra.control_id, "status": extra.status}]
         log_pipeline_result(result)
         log_coverage(ctx.session_id, layer, result.coverage)
         return result
