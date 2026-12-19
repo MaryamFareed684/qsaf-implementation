@@ -23,7 +23,7 @@ Invariant checked by a test: `registered = executed + skipped`.
 |---|---|
 | `early_block` | An earlier control in the same layer blocked. Controls with `always_run = True` still run. |
 | `earlier_layer_blocked` | A previous layer blocked, so this layer never ran. |
-| `layer_not_invoked` | The control is in a layer that `run_full_pipeline` does not call (`continuous`, `infra`). |
+| `layer_not_invoked` | The control is in a layer that `run_full_pipeline` does not call (`infra`). A `continuous` control is reported with this reason only when the continuous layer was not invoked. |
 
 Domains 5 and 9 have no controls yet and Domain 8 is not part of the pipeline, so they are
 neither registered nor counted.
@@ -36,6 +36,6 @@ neither registered nor counted.
 
 ## Known limits
 
-- The `continuous` layer is reported as `layer_not_invoked`; it is not run yet. Integrating it is a separate task.
+- The `continuous` layer now runs after every request (see `continuous_layer.md`); only `infra` controls are still reported as `layer_not_invoked`.
 - No dashboard view of coverage exists yet.
 - Tests: `tests/integration/test_coverage_logging.py`.

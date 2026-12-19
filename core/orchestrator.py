@@ -24,6 +24,8 @@ SKIP_EARLY_BLOCK = "early_block"                    # an earlier control in the 
 SKIP_EARLIER_LAYER_BLOCKED = "earlier_layer_blocked"  # a previous layer blocked, this layer never ran
 SKIP_LAYER_NOT_INVOKED = "layer_not_invoked"        # e.g. continuous / infra layer, not called by run_full_pipeline
 STANDARD_LAYERS = ("ingress", "execution", "egress")
+CONTINUOUS_LAYER = "continuous"
+PIPELINE_LAYERS = STANDARD_LAYERS + (CONTINUOUS_LAYER,)   # layers run_full_pipeline invokes
 
 
 def build_layer_coverage(layer: str, registered: int, verdicts: list, skipped: list) -> dict:
@@ -121,7 +123,7 @@ class Orchestrator:
         degraded: list = []
         skipped: list = []
         eligible = 0
-        for layer in STANDARD_LAYERS:
+        for layer in PIPELINE_LAYERS:
             layer_controls = self.controls_for_layer(layer)
             result = results.get(layer)
             if result is None:
@@ -129,8 +131,9 @@ class Orchestrator:
                     skipped.append(
                         {
                             "control_id": c.control_id,
-                            "reason": SKIP_EARLIER_LAYER_BLOCKED,
-                            "detail": f"{layer} layer did not run because an earlier layer blocked",
+                            "reason": SKIP_LAYER_NOT_INVOKED if layer == CONTINUOUS_LAYER else SKIP_EARLIER_LAYER_BLOCKED,
+                            "detail": (f"{layer} layer was not invoked" if layer == CONTINUOUS_LAYER
+                                       else f"{layer} layer did not run because an earlier layer blocked"),
                         }
                     )
                 continue
@@ -140,7 +143,7 @@ class Orchestrator:
             degraded += cov.get("degraded_controls", [])
             skipped += cov.get("skipped_controls", [])
         for c in self._controls:
-            if c.layer not in STANDARD_LAYERS:
+            if c.layer not in PIPELINE_LAYERS:
                 skipped.append(
                     {
                         "control_id": c.control_id,
@@ -165,6 +168,12 @@ class Orchestrator:
         }
 
     def _finish(self, ctx: RequestContext, results: dict) -> dict:
+        # The continuous layer (for example PY-006 hash chain, PY-007 invalid-signature escalation) runs
+        # after EVERY request, also after a block: PY-007 can only count failures it gets to see. Its
+        # verdicts describe the exchange that just ended; they do not change the other layers' results.
+        # Nothing is run (and no "continuous" key is added) when no continuous controls are registered.
+        if self.controls_for_layer(CONTINUOUS_LAYER):
+            results[CONTINUOUS_LAYER] = self.run_layer(CONTINUOUS_LAYER, ctx)
         self.last_coverage = self.coverage_summary(results)
         log_coverage(ctx.session_id, "pipeline", self.last_coverage)
         return results

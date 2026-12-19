@@ -71,11 +71,13 @@ def test_full_pipeline_blocked_at_ingress_skips_later_layers():
     assert cov["skipped_by_reason"] == {"earlier_layer_blocked": 2}
 
 
-def test_continuous_layer_controls_are_reported_as_not_invoked():
+def test_infra_layer_controls_are_reported_as_not_invoked():
+    # The continuous layer now runs inside run_full_pipeline (see test_continuous_layer.py);
+    # only the infra layer is still not invoked by the standard pipeline.
     orch = Orchestrator()
     orch.register(_Fixed("T-001", "ingress"))
-    orch.register(_Fixed("T-002", "continuous"))
-    orch.run_full_pipeline(_ctx("cov-continuous"))
+    orch.register(_Fixed("T-002", "infra"))
+    orch.run_full_pipeline(_ctx("cov-infra"))
     cov = orch.last_coverage
     assert cov["executed"] == 1
     assert cov["skipped_by_reason"] == {"layer_not_invoked": 1}
