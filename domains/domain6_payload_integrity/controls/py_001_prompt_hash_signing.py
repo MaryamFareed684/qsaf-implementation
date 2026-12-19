@@ -56,7 +56,12 @@ class PromptHashSigningPY001(Control):
         # No usable key at all: nothing can be signed or verified.
         if not keyring.any_usable() or (signature is None and keyring.active() is None):
             note = "key is too short" if keyring.active_weak() else "no signing key is configured"
-            status, risk = ("block", 0.9) if on_missing_key == "block" else ("warn", 0.4)
+            if on_missing_key == "block":
+                status, risk = "block", 0.9
+            elif keyring.active_weak():
+                status, risk = "warn", 0.4
+            else:
+                status, risk = "not_evaluated", 0.0
             return self._verdict(status, risk, f"Prompt could not be authenticated: {note}.", {"reason_code": "no_key_configured", "prompt_hash": phash})
 
         if signature is not None:

@@ -19,7 +19,7 @@ import streamlit as st
 
 from domains.domain6_payload_integrity.demo_domain6 import SCENARIOS, outcome, run_scenario
 
-_ICONS = {"pass": "✅", "warn": "⚠️", "block": "⛔", "escalate": "🚨"}
+_ICONS = {"not_evaluated": "\u2796", "pass": "✅", "warn": "⚠️", "block": "⛔", "escalate": "🚨"}
 _BY_NAME = {scenario.name: scenario for scenario in SCENARIOS}
 
 

@@ -151,7 +151,7 @@ def test_running_any_scenario_shows_all_seven_controls_and_the_expected_outcome(
     load_dashboard(fake).render_domain6_tab()
     steps = {"Replayed request": 2, "Replayed tool call": 2, "Repeated bad signatures": 3}.get(name, 1)
     expanders = fake.titles("expander")
-    assert len([t for t in expanders if t.startswith(("\u2705", "\u26a0", "\u26d4", "\U0001f6a8"))]) == 7      # one per control for the last request
+    assert len([t for t in expanders if t.startswith(("\u2705", "\u26a0", "\u26d4", "\U0001f6a8", "\u2796"))]) == 7      # one per control for the last request
     assert len(expanders) == 7 + (steps - 1)                                                                   # plus one per earlier request
     assert fake.titles("success") and not fake.titles("error")
 

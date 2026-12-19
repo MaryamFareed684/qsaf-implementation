@@ -7,7 +7,7 @@ from core.models import RequestContext
 from domains.domain7_source_attribution_rag.controls import ALL_CONTROLS
 
 CHECKS = ALL_CONTROLS[:6]
-SEVERITY = {"pass": 0, "warn": 1, "escalate": 2, "block": 3}
+SEVERITY = {"pass": 0, "warn": 1, "escalate": 2, "block": 3, "not_evaluated": 0}
 
 
 def run_example(example, kb, session_id):

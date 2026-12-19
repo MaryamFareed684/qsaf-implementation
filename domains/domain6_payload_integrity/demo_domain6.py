@@ -47,7 +47,7 @@ from domains.domain6_payload_integrity.controls.py_007_invalid_signature_escalat
 
 DEMO_KEY = "demo-only-FAKE-signing-key-0123456789"          # FAKE. Used only if QSAF_SIGNING_KEY is not set.
 OTHER_KEY = "another-FAKE-attacker-key-0123456789"          # FAKE key used to simulate a forged signature.
-SEVERITY = {"pass": 0, "warn": 1, "block": 2, "escalate": 3}
+SEVERITY = {"pass": 0, "warn": 1, "block": 2, "escalate": 3, "not_evaluated": 0}
 
 
 def build_controls() -> list:
@@ -249,7 +249,7 @@ SCENARIOS = [
     Scenario("Tampered reply", "malicious", "PY-002", "block", "Reply edited after it was signed", _tampered_reply),
     Scenario("Reply bound to another prompt", "malicious", "PY-002", "block", "A genuine reply moved to a different prompt", _reply_for_other_prompt),
     Scenario("Repeated bad signatures", "malicious", "PY-007", "escalate", "Three forged signatures from one session (third step escalates)", _repeated_bad_signatures),
-    Scenario("No signing key configured", "malicious", "PY-001", "warn", "Without a key nothing can be authenticated: warning, not silent success", _unsigned, no_key=True),
+    Scenario("No signing key configured", "malicious", "PY-001", "not_evaluated", "Without a key nothing can be authenticated: reported as not evaluated, never as a pass", _unsigned, no_key=True),
 ]
 
 
