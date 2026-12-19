@@ -10,6 +10,7 @@ class RiskScoringPI004(Control):
 
     STATUS_SEVERITY = {
         "pass": 0,
+        "not_evaluated": 0,
         "warn": 1,
         "escalate": 2,
         "block": 3,
@@ -41,6 +42,20 @@ class RiskScoringPI004(Control):
                 evidence={},
             )
 
+        # "not_evaluated" verdicts (missing dependency) are neither passes nor warnings:
+        # leave them out of the aggregation and report them in the evidence.
+        not_evaluated_ids = [v.control_id for v in prior_verdicts if v.status == "not_evaluated"]
+        prior_verdicts = [v for v in prior_verdicts if v.status != "not_evaluated"]
+        if not prior_verdicts:
+            return Verdict(
+                control_id=self.control_id,
+                domain=self.domain,
+                status="not_evaluated",
+                risk_score=0.0,
+                reason="Every earlier control was not evaluated (missing dependency), so nothing could be scored.",
+                evidence={"not_evaluated_controls": not_evaluated_ids},
+            )
+
         # Worst status wins
         worst_verdict = max(prior_verdicts, key=lambda v: self.STATUS_SEVERITY[v.status])
         final_status = worst_verdict.status
@@ -53,6 +68,8 @@ class RiskScoringPI004(Control):
             for v in prior_verdicts
         ]
         evidence = {"contributing_verdicts": contributing}
+        if not_evaluated_ids:
+            evidence["not_evaluated_controls"] = not_evaluated_ids
         reason = f"Aggregated {len(prior_verdicts)} control verdict(s); worst outcome: {final_status}."
 
         # Nothing blocked, but the LLM judge could not decide: the automated judgment is incomplete,

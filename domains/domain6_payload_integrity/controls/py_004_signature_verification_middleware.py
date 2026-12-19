@@ -56,7 +56,7 @@ class SignatureVerificationMiddlewarePY004(Control):
         if failures:
             # Signatures are present but no key is configured: a configuration problem, not proof of tampering.
             if all(f.reason == "no_key_configured" for f in failures):
-                return self._verdict("warn", 0.4, "Signatures are present but no usable signing key is configured, so they could not be verified.", evidence)
+                return self._verdict("not_evaluated", 0.0, "Signatures are present but no usable signing key is configured, so they could not be verified.", evidence)
             codes = sorted({f.reason for f in failures})
             return self._verdict("block", 0.95, f"{len(failures)} of {len(findings)} signature(s) rejected: {', '.join(codes)}.", evidence)
         if retired and warn_on_retired:

@@ -65,7 +65,12 @@ class PluginRequestSignaturePY003(Control):
         fail_status, fail_risk = ("block", 0.95) if enforce else ("warn", 0.5)
 
         if not keyring.any_usable():
-            status, risk = ("block", 0.9) if on_missing_key == "block" and enforce else ("warn", 0.4)
+            if on_missing_key == "block" and enforce:
+                status, risk = "block", 0.9
+            elif keyring.active_weak():
+                status, risk = "warn", 0.4
+            else:
+                status, risk = "not_evaluated", 0.0
             return self._verdict(status, risk, "Tool calls cannot be authenticated: no usable signing key is configured.",
                                  {"calls_checked": len(calls), "reason_code": "no_key_configured"})
 

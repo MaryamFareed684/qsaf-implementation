@@ -114,9 +114,11 @@ def test_unusable_scores_give_a_warn_and_never_raise(bad):
     assert fake.calls == 2
 
 
-def test_api_error_warns_without_retry():
+def test_api_error_is_not_evaluated_without_retry():
+    # A missing key / network / model error is a missing dependency, not a warning.
     verdict, fake = _run([RuntimeError("network down")])
-    assert verdict.status == "warn"
+    assert verdict.status == "not_evaluated"
+    assert verdict.risk_score == 0.0
     assert verdict.evidence["analyzer_failure"] == "error"
     assert fake.calls == 1
 

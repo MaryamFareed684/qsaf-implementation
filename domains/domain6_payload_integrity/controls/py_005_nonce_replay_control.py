@@ -94,7 +94,7 @@ class NonceReplayControlPY005(Control):
         authenticated = False
         if signature is not None:
             if not keyring.any_usable():
-                return self._verdict("warn", 0.4, "Replay token could not be authenticated: no usable signing key is configured (nonce not recorded).", {"reason_code": "no_key_configured"})
+                return self._verdict("not_evaluated", 0.0, "Replay token could not be authenticated: no usable signing key is configured (nonce not recorded).", {"reason_code": "no_key_configured"})
             result = verify(keyring, context_label, prompt_envelope(ctx, signing), signature, allowed)
             if not result.ok:
                 return self._verdict("block", 0.95, f"Replay token rejected because the request signature is invalid ({result.reason}); nonce not recorded.",

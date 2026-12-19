@@ -35,7 +35,7 @@ from core.control_base import VALID_LAYERS, Control  # noqa: E402
 from core.models import RequestContext, Verdict  # noqa: E402
 from core.orchestrator import Orchestrator  # noqa: E402
 
-ORDER = {"pass": 0, "warn": 1, "escalate": 2, "block": 3}
+ORDER = {"pass": 0, "warn": 1, "escalate": 2, "block": 3, "not_evaluated": 0}
 REPEATS = 3
 MICRO_REPEATS = 20
 SCENARIO_KEYS = ("id", "label", "control", "kind", "layer", "prompt", "history", "docs", "calls", "output",

@@ -25,7 +25,7 @@ from core.models import RequestContext  # noqa: E402
 from domains.domain4_output_risk.controls import ALL_CONTROLS  # noqa: E402
 
 # Higher number = more serious. Used only to pick the "worst" verdict for display.
-SEVERITY = {"pass": 0, "warn": 1, "block": 2, "escalate": 3}
+SEVERITY = {"pass": 0, "warn": 1, "block": 2, "escalate": 3, "not_evaluated": 0}
 
 # Sample cases. Everything here is fake or mild: fake email, fake test card number,
 # placeholders instead of real harmful detail.

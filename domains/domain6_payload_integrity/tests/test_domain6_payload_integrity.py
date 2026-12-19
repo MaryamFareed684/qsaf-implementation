@@ -443,7 +443,7 @@ def test_py001_strict_mode_blocks_unsigned_requests():
     assert v.status == "block" and v.evidence["reason_code"] == "missing_signature"
 
 
-@pytest.mark.parametrize("on_missing,status", [("warn", "warn"), ("block", "block")])
+@pytest.mark.parametrize("on_missing,status", [("warn", "not_evaluated"), ("block", "block")])
 def test_py001_without_a_key_follows_the_policy(on_missing, status):
     with keys(active=None), patched_policy("py_001_prompt_signing", on_missing_key=on_missing):
         v = PromptHashSigningPY001().safe_evaluate(make_env().request(signed=False))
@@ -461,7 +461,7 @@ def test_py001_signature_present_but_no_key_cannot_be_verified():
         ctx = make_env().request()
     with keys(active=None):
         v = PromptHashSigningPY001().safe_evaluate(ctx)
-    assert v.status == "warn"
+    assert v.status == "not_evaluated" and v.risk_score == 0.0
 
 
 def test_py001_non_text_prompt_is_rejected_cleanly():
@@ -553,7 +553,7 @@ def test_py002_strict_mode_and_missing_key_follow_the_policy():
     with keys(), patched_policy("py_002_response_signing", require_signature=True):
         assert ResponsePayloadSigningPY002().safe_evaluate(make_env().request()).status == "block"
     with keys(active=None):
-        assert ResponsePayloadSigningPY002().safe_evaluate(make_env().request()).status == "warn"
+        assert ResponsePayloadSigningPY002().safe_evaluate(make_env().request()).status == "not_evaluated"
 
 
 def test_py002_evidence_never_contains_the_reply_text():
@@ -738,11 +738,11 @@ def test_py004_a_retired_key_is_a_rotation_warning_not_a_failure():
         assert SignatureVerificationMiddlewarePY004().safe_evaluate(make_env().request(keyring=old_signer)).status == "pass"
 
 
-def test_py004_signatures_without_any_key_is_a_configuration_warning():
+def test_py004_signatures_without_any_key_are_not_evaluated():
     with keys():
         ctx = make_env().request()
     with keys(active=None):
-        assert SignatureVerificationMiddlewarePY004().safe_evaluate(ctx).status == "warn"
+        assert SignatureVerificationMiddlewarePY004().safe_evaluate(ctx).status == "not_evaluated"
 
 
 def test_py004_leaves_unsigned_tool_calls_to_py003():
@@ -888,7 +888,7 @@ def test_py005_signature_present_but_no_key_cannot_authenticate():
     with keys():
         ctx = make_env(clock).request()
     with keys(active=None):
-        assert NonceReplayControlPY005(clock=clock).safe_evaluate(ctx).status == "warn"
+        assert NonceReplayControlPY005(clock=clock).safe_evaluate(ctx).status == "not_evaluated"
 
 
 # ============================================================================ PY-006 hash chain
@@ -924,11 +924,11 @@ def test_py006_detects_a_deleted_event():
         assert control.safe_evaluate(env.request()).status == "block"
 
 
-def test_py006_without_a_key_it_still_records_but_warns():
+def test_py006_without_a_key_it_still_records_but_is_not_evaluated():
     with keys(active=None):
         control = HashChainLineagePY006()
         v = control.safe_evaluate(make_env().request())
-    assert v.status == "warn" and v.evidence["keyed"] is False and len(control.chain) == 1
+    assert v.status == "not_evaluated" and v.evidence["keyed"] is False and len(control.chain) == 1
 
 
 def test_py006_memory_stays_bounded_and_keeps_verifying():

@@ -17,7 +17,7 @@ from domains.domain2_role_context.controls.rc_007_context_integrity import Conte
 
 DOMAIN = "Domain 2: Role & Context Manipulation"
 
-STATUS_SEVERITY = {"pass": 0, "warn": 1, "block": 2, "escalate": 3}
+STATUS_SEVERITY = {"pass": 0, "warn": 1, "block": 2, "escalate": 3, "not_evaluated": 0}
 
 _controls_cache = None
 

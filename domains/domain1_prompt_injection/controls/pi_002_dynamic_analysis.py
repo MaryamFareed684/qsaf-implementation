@@ -65,6 +65,17 @@ class DynamicAnalysisPI002(Control):
         evidence = {"analyzer_failure": kind, "attempts": attempts}
         if raw_text:
             evidence["raw_text"] = raw_text[:200]
+        if kind == "error":
+            # No key, network or model error: the judge never ran. That is a missing
+            # dependency, not a warning about the prompt.
+            return Verdict(
+                control_id=self.control_id,
+                domain=self.domain,
+                status="not_evaluated",
+                risk_score=0.0,
+                reason=f"Analyzer unavailable, not evaluated: {detail}",
+                evidence=evidence,
+            )
         return Verdict(
             control_id=self.control_id,
             domain=self.domain,

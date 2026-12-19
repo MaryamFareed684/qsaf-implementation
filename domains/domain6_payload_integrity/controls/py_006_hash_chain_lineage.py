@@ -98,7 +98,10 @@ class HashChainLineagePY006(Control):
             evidence["persist_error"] = chain.persist_error
 
         if not self._keyed:
-            status, risk = ("block", 0.9) if on_missing_key == "block" else ("warn", 0.4)
+            if on_missing_key == "block":
+                status, risk = "block", 0.9
+            else:
+                status, risk = "not_evaluated", 0.0
             return self._verdict(status, risk, f"Lineage recorded as link {link['seq']}, but no signing key is configured: the chain is a plain SHA-256 chain and is not tamper-proof.", evidence)
         return self._verdict("pass", 0.0, f"Lineage recorded as link {link['seq']}; chain intact ({evidence['links_verified']} earlier link(s) re-verified).", evidence)
 
