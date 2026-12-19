@@ -60,3 +60,22 @@ ba_005:
   max_sessions: 1000         # sessions remembered at once (oldest is forgotten first)
   warn_risk_score: 0.55      # one signal found
   escalate_risk_score: 0.8   # two signals found
+
+# BA-002: Prompt topic drift
+# Compares the words of the user's latest messages with the words of the first
+# messages of the session. Similarity runs from 0.0 (no shared words) to 1.0 (same words).
+# Drift = 1 - similarity. Word counts are compared, not meaning (no language model is used).
+ba_002:
+  enabled: true
+  baseline_messages: 3       # the first user messages that define what the session is about
+  warn_messages: 3           # latest messages in a row that all drifted away: warn
+  escalate_messages: 5       # latest messages in a row that all drifted away: escalate
+  drift_threshold: 0.85      # a message drifted when its drift is at or above this
+  min_words: 3               # messages with fewer content words are skipped
+  max_messages: 50           # only the last messages of the history are used
+  warn_risk_score: 0.55
+  escalate_risk_score: 0.8
+  stop_words: [the, and, for, are, but, not, you, all, any, can, her, was, one, our, out, has, how, did,
+               what, which, when, where, who, why, with, that, this, from, they, have, will, would, could,
+               should, about, into, there, their, them, then, than, been, were, does, doing, your, please,
+               tell, give, show, make, need, want, some, more, very, just, also, only, much, many]

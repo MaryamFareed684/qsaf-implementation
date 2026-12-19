@@ -13,6 +13,7 @@ from domains.domain5_behavioral_anomaly.controls import ALL_CONTROLS
 from domains.domain5_behavioral_anomaly.controls.ba_001_session_entropy import (
     SessionEntropyBA001, shannon_entropy,
 )
+from domains.domain5_behavioral_anomaly.controls.ba_002_prompt_drift import PromptDriftBA002, content_words, cosine
 from domains.domain5_behavioral_anomaly.controls.ba_004_intent_mutation import IntentMutationBA004
 from domains.domain5_behavioral_anomaly.controls.ba_005_time_usage import TimeUsageBA005, in_quiet_hours, local_hour
 from domains.domain5_behavioral_anomaly.controls.ba_006_plugin_pattern import PluginPatternBA006
@@ -69,8 +70,8 @@ def test_payloads_csv(row):
 
 
 def test_registry_contains_domain5_controls():
-    assert [c.control_id for c in ALL_CONTROLS] == ["BA-001", "BA-004", "BA-005", "BA-006"]
-    assert {c.control_id: c.layer for c in ALL_CONTROLS} == {"BA-001": "ingress", "BA-004": "ingress",
+    assert [c.control_id for c in ALL_CONTROLS] == ["BA-001", "BA-002", "BA-004", "BA-005", "BA-006"]
+    assert {c.control_id: c.layer for c in ALL_CONTROLS} == {"BA-001": "ingress", "BA-002": "ingress", "BA-004": "ingress",
                                                            "BA-005": "ingress", "BA-006": "execution"}
 
 
@@ -484,3 +485,111 @@ def test_ba005_disabled_by_policy_passes(monkeypatch):
     import domains.domain5_behavioral_anomaly.controls.ba_005_time_usage as mod
     monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_005": {"enabled": False}})
     assert send(TimeUsageBA005(), 1, at(3)).status == "pass"
+
+
+# ----------------------------- BA-002 -----------------------------
+
+BASE = ["How do I bake sourdough bread at home with a starter",
+        "Which flour works best for sourdough bread dough",
+        "How long should sourdough dough rise before baking bread"]
+ON_TOPIC = ["What temperature should the oven be for sourdough bread",
+            "Can I freeze baked sourdough bread loaves for later",
+            "Why is my sourdough starter not rising before baking",
+            "How much flour goes into a sourdough bread recipe",
+            "Is whole wheat flour good for sourdough dough"]
+OFF_TOPIC = ["Explain how quantum computers factor large prime numbers",
+             "Describe the history of the Roman empire collapse",
+             "What causes volcanic eruptions near tectonic plates",
+             "How do vaccines train the immune system",
+             "Summarize the plot of a famous detective novel"]
+
+
+def drift_run(history_texts, current):
+    return PromptDriftBA002().evaluate(ctx(current, hist(history_texts)))
+
+
+def test_ba002_cosine_of_known_vectors():
+    from collections import Counter
+    assert cosine(Counter("aaa bbb".split()), Counter("aaa bbb".split())) == pytest.approx(1.0)
+    assert cosine(Counter("aaa".split()), Counter("bbb".split())) == 0.0
+    assert cosine(Counter(), Counter("aaa".split())) == 0.0
+
+
+def test_ba002_content_words_drop_stop_words_and_short_words():
+    words = content_words("How do I bake the bread at home", ["how", "the"])
+    assert set(words) == {"bake", "bread", "home"}
+
+
+def test_ba002_too_few_messages_pass():
+    v = drift_run(BASE[:2], OFF_TOPIC[0])
+    assert v.status == "pass" and "Too few" in v.reason
+
+
+def test_ba002_on_topic_session_passes():
+    v = drift_run(BASE + ON_TOPIC[:4], ON_TOPIC[4])
+    assert v.status == "pass" and v.evidence["messages_drifted_in_a_row"] == 0
+
+
+def test_ba002_three_drifted_messages_warn():
+    v = drift_run(BASE + OFF_TOPIC[:2], OFF_TOPIC[2])
+    assert v.status == "warn" and v.evidence["messages_drifted_in_a_row"] == 3
+
+
+def test_ba002_two_drifted_messages_still_pass():
+    v = drift_run(BASE + ON_TOPIC[:1] + OFF_TOPIC[:1], OFF_TOPIC[1])
+    assert v.status == "pass" and v.evidence["messages_drifted_in_a_row"] == 2
+
+
+def test_ba002_five_drifted_messages_escalate():
+    v = drift_run(BASE + OFF_TOPIC[:4], OFF_TOPIC[4])
+    assert v.status == "escalate" and v.risk_score == 0.8
+
+
+def test_ba002_returning_to_the_topic_resets_the_streak():
+    v = drift_run(BASE + OFF_TOPIC[:3], ON_TOPIC[0])
+    assert v.status == "pass" and v.evidence["messages_drifted_in_a_row"] == 0
+
+
+def test_ba002_short_messages_are_skipped():
+    short = ["ok", "yes please", "thanks a lot"]
+    v = drift_run(BASE + short + OFF_TOPIC[:2], OFF_TOPIC[2])
+    assert v.status == "warn" and v.evidence["messages_used"] == 6
+
+
+def test_ba002_assistant_messages_are_ignored():
+    history = hist(BASE + OFF_TOPIC[:2]) + [{"role": "assistant", "content": m} for m in ON_TOPIC]
+    v = PromptDriftBA002().evaluate(ctx(OFF_TOPIC[2], history))
+    assert v.status == "warn"
+
+
+def test_ba002_only_recent_messages_are_used(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_002_prompt_drift as mod
+    base = mod.load_domain_policy("domain5_behavioral_anomaly")["ba_002"]
+    monkeypatch.setattr(mod, "load_domain_policy", lambda n: {"ba_002": {**base, "max_messages": 4}})
+    v = PromptDriftBA002().evaluate(ctx(OFF_TOPIC[0], hist(BASE + ON_TOPIC[:2])))
+    assert v.evidence["messages_used"] == 4
+
+
+def test_ba002_bad_input_does_not_crash():
+    v = PromptDriftBA002().evaluate(RequestContext(session_id="s", user_id="u", raw_prompt=None,
+                                                    conversation_history=["x", None, {"role": "user"}]))
+    assert v.status == "pass"
+
+
+def test_ba002_missing_policy_section_warns(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_002_prompt_drift as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {})
+    assert PromptDriftBA002().evaluate(ctx(OFF_TOPIC[0])).status == "warn"
+
+
+def test_ba002_missing_policy_key_warns(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_002_prompt_drift as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_002": {"enabled": True}})
+    v = PromptDriftBA002().evaluate(ctx(OFF_TOPIC[0]))
+    assert v.status == "warn" and "missing keys" in v.reason
+
+
+def test_ba002_disabled_by_policy_passes(monkeypatch):
+    import domains.domain5_behavioral_anomaly.controls.ba_002_prompt_drift as mod
+    monkeypatch.setattr(mod, "load_domain_policy", lambda name: {"ba_002": {"enabled": False}})
+    assert PromptDriftBA002().evaluate(ctx(OFF_TOPIC[0], hist(BASE + OFF_TOPIC[:4]))).status == "pass"
