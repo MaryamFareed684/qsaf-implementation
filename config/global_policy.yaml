@@ -5,6 +5,8 @@ enabled_domains:
   - domain3_plugin_abuse
   - domain4_output_risk
   - domain7_source_attribution_rag
+  - domain10_cognitive_resilience
+  - domain6_payload_integrity
 
 # Overall thresholds used by the risk engine / dashboard, not by individual
 # controls (those load their OWN thresholds from their own policy.yaml)
