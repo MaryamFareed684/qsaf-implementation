@@ -33,6 +33,7 @@ class InvalidSignatureEscalationPY007(Control):
     control_id = "PY-007"
     domain = DOMAIN_NAME
     layer = "continuous"
+    always_run = True   # must see every request, also after an earlier continuous control (PY-006) blocked
 
     def __init__(self, clock=None):
         """clock: optional callable returning seconds. Tests pass a fake one."""
