@@ -17,6 +17,7 @@ from core.models import RequestContext, Verdict, PipelineResult
 from core.risk_engine import aggregate
 from core.logger import log_verdict, log_pipeline_result, log_coverage
 from core import cross_rules
+from core.alerts import route_alerts
 
 
 # Reasons a registered control did not run (written to the coverage record).
@@ -110,6 +111,12 @@ class Orchestrator:
         result.coverage = build_layer_coverage(layer, len(registered), control_verdicts, skipped)
         if extra is not None:
             result.coverage["cross_rule_verdicts"] = [{"control_id": extra.control_id, "status": extra.status}]
+        # Every "escalate" verdict of the layer (control or cross-domain rule) becomes an alert for a human.
+        alerted, alert_failures = route_alerts(ctx.session_id, layer, verdicts)
+        if alerted:
+            result.coverage["alerts"] = alerted
+        if alert_failures:
+            result.coverage["alert_failures"] = alert_failures
         log_pipeline_result(result)
         log_coverage(ctx.session_id, layer, result.coverage)
         return result
