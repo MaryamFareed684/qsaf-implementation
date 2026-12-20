@@ -10,9 +10,10 @@ class MultiPhaseValidatorPI005(Control):
 
     STATUS_SEVERITY = {
         "pass": 0,
+        "not_evaluated": 0,
         "warn": 1,
-        "block": 2,
-        "escalate": 3,
+        "escalate": 2,
+        "block": 3,
     }
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
@@ -21,7 +22,8 @@ class MultiPhaseValidatorPI005(Control):
         stop_threshold = config.get("stop_on_status", "block")  # stop early if any verdict is this bad or worse
 
         # Verdicts from the fast controls that already ran (PI-008, PI-001, PI-007)
-        early_verdicts = ctx.metadata.get("prior_verdicts", [])
+        # "not_evaluated" verdicts (missing dependency) are neither passes nor warnings: ignore them here.
+        early_verdicts = [v for v in ctx.metadata.get("prior_verdicts", []) if v.status != "not_evaluated"]
 
         if not early_verdicts:
             return Verdict(

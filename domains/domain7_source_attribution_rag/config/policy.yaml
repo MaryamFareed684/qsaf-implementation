@@ -36,6 +36,7 @@ hallucination_score:
     - [allowed, prohibited]
 
 retrieval_relevance:
+  chunk_words: 120  # long documents are compared piece by piece (about this many words per piece)
   enabled: true
   model_name: "multi-qa-MiniLM-L6-cos-v1"   # chosen on the dev set
   relevance_threshold: 0.34        # calibrated on the dev set
@@ -119,6 +120,7 @@ source_trust:
     untrusted: 0.9
 
 auto_disable:
+  max_sessions: 10000  # sessions tracked at once; beyond this the oldest enabled session is forgotten first
   enabled: true
   anomaly_statuses: [block]   # a request is anomalous if any other Domain 7 control blocks it
   window: 5                   # most recent requests considered per session

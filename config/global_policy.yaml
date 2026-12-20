@@ -5,8 +5,25 @@ enabled_domains:
   - domain3_plugin_abuse
   - domain4_output_risk
   - domain7_source_attribution_rag
+  - domain10_cognitive_resilience
+  - domain6_payload_integrity
 
 # Overall thresholds used by the risk engine / dashboard, not by individual
 # controls (those load their OWN thresholds from their own policy.yaml)
 overall_block_threshold: 0.85
 overall_escalate_threshold: 0.6
+
+# Cross-domain rules (core/cross_rules.py). A rule combines signals from more than one domain or
+# layer; domains cannot import each other, so these rules live in the shared core.
+cross_domain_rules:
+  role_sensitive_action:          # XR-001: role manipulation + a sensitive action
+    enabled: true
+    role_signal_controls: [RC-001]   # a non-pass verdict from one of these controls = role manipulation
+    # Keep in step with Domain 3 (sensitive_tool_gate.sensitive_tools and information_flow.privileged_sinks);
+    # a test fails if Domain 3 has a sensitive tool missing here.
+    sensitive_tools: [delete_file, send_email, execute_code, database_query, system_command, make_payment, write_file]
+    sensitive_prompt_terms: [payment, payments, pay, transfer, refund, invoice, withdraw, withdrawal, wire, "bank account", "credit card", "send money"]
+    prompt_action_status: escalate   # role signal + sensitive wording in the prompt (ingress)
+    prompt_action_risk: 0.8
+    tool_action_status: block        # role signal + a call to a sensitive tool (execution)
+    tool_action_risk: 0.95

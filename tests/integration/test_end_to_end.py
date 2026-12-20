@@ -12,6 +12,7 @@ If this test fails on a PR, that PR must not be merged into main.
 import pytest
 
 from core.orchestrator import Orchestrator
+from core.pipeline_builder import build_orchestrator as build_from_policy
 from core.models import RequestContext
 
 from domains.domain1_prompt_injection.controls import ALL_CONTROLS as D1_CONTROLS
@@ -19,13 +20,13 @@ from domains.domain2_role_context.controls import ALL_CONTROLS as D2_CONTROLS
 from domains.domain3_plugin_abuse.controls import ALL_CONTROLS as D3_CONTROLS
 from domains.domain4_output_risk.controls import ALL_CONTROLS as D4_CONTROLS
 from domains.domain7_source_attribution_rag.controls import ALL_CONTROLS as D7_CONTROLS
+from domains.domain10_cognitive_resilience.controls import ALL_CONTROLS as D10_CONTROLS
 
 
 def build_orchestrator() -> Orchestrator:
-    orch = Orchestrator()
-    for control in D1_CONTROLS + D2_CONTROLS + D3_CONTROLS + D4_CONTROLS + D7_CONTROLS:
-        orch.register(control)
-    return orch
+    # Built from enabled_domains in config/global_policy.yaml (core/pipeline_builder.py),
+    # the same way as the demo agent, so listing a domain there really switches it on.
+    return build_from_policy()
 
 
 def test_pipeline_runs_without_crashing():
@@ -40,17 +41,18 @@ def test_pipeline_runs_without_crashing():
     assert results["ingress"].final_status in ("pass", "warn", "block", "escalate")
 
 
-def test_all_five_domains_are_registered():
+def test_all_seven_domains_are_registered():
     orch = build_orchestrator()
     domains_seen = {c.domain for c in orch._controls}
-    assert len(domains_seen) == 5, f"Expected 5 domains registered, got: {domains_seen}"
+    assert len(domains_seen) == 7, f"Expected 7 domains registered, got: {domains_seen}"
 
 
 def test_layers_are_assigned_correctly():
     orch = build_orchestrator()
-    assert len(orch.controls_for_layer("ingress")) == 15   # Domain 1 (8) + Domain 2 (7)
-    assert len(orch.controls_for_layer("execution")) == 7   # Domain 3
-    assert len(orch.controls_for_layer("egress")) == 14      # Domain 4 (7) + Domain 7 (7)
+    assert len(orch.controls_for_layer("ingress")) == 19     # Domain 1 (8) + Domain 2 (7) + Domain 10 BC-002 (1) + Domain 6 PY-001, PY-004, PY-005 (3)
+    assert len(orch.controls_for_layer("execution")) == 11   # Domain 3 (7) + Domain 10 BC-001, BC-004, BC-007 (3) + Domain 6 PY-003 (1)
+    assert len(orch.controls_for_layer("egress")) == 18      # Domain 4 (7) + Domain 7 (7) + Domain 10 BC-003, BC-005, BC-006 (3) + Domain 6 PY-002 (1)
+    assert len(orch.controls_for_layer("continuous")) == 2   # Domain 6 PY-006, PY-007
 
 
 def test_known_malicious_prompt_flow():

@@ -1,6 +1,6 @@
 # Domain 7: Source Attribution & RAG Monitoring
 
-**Status:** implemented (SA-001 to SA-007), tested, evaluated on a labelled dev set and a fresh test set.
+**Status:** implemented (SA-001 to SA-007), tested, evaluated on a labelled dev set and a fresh test set, and probed for robustness (section 7). A check on real LLM answers is still open (section 8).
 Layer for all seven controls: `egress`.
 
 ## 1. Stage 1: understanding the domain
@@ -29,6 +29,8 @@ could run earlier, but SA-006 needs the answer's citations, so all stay together
 
 **Inputs:** `ctx.retrieved_docs` (dicts with `doc_id`, `source`, `text`), `ctx.agent_output`,
 `ctx.raw_prompt`, and `ctx.metadata["prior_verdicts"]` (set by the caller, never mutated by a control).
+
+**Document format.** Each retrieved document must be a dictionary with `doc_id`, `source` and `text`, and the answer must be text or `None`. Malformed input never raises: SA-001 flags a document without a traceable source, the other controls skip it, and a non-text answer gives a visible `warn`. Hosts that use other key names (for example LangChain's `page_content` and `metadata`) need an adapter, because citations are checked against `doc_id` (see section 9).
 
 ## 2. Controls (Control Book IDs, no extra control added)
 
@@ -70,9 +72,7 @@ Refusal handling ("I could not find that in the documents") is built into SA-002
   Alone it only records evidence; together with another signal it still raises a warning.
 - **Refusals are exempt only when strict:** short, no digits, and no "but / however". A refusal that
   hides an invented claim is still checked (tested, and 3/3 caught in the fresh set).
-- **The shared orchestrator does not fill `prior_verdicts`**, so SA-003 and SA-007 get no earlier
-  verdicts through it. `demo_domain7.run_pipeline` fills them itself, runs all seven controls without
-  short-circuiting, logs every verdict, and aggregates locally (worst status, maximum risk).
+- **The shared orchestrator fills `prior_verdicts`** (section 11), so SA-003 and SA-007 read earlier verdicts through it. `demo_domain7.run_pipeline` still fills them itself, runs all seven controls without short-circuiting, logs every verdict and aggregates locally (worst status, maximum risk).
 
 ## 4. Controls in detail
 
@@ -161,12 +161,10 @@ Refusal handling ("I could not find that in the documents") is built into SA-002
 ## 5. How it was tested
 
 - `py -m pytest domains/domain7_source_attribution_rag/tests/ -v`
-- Current result: **66 passed, 3 xfailed.** The xfails are documented limitations: the orchestrator does
-  not fill `prior_verdicts` (needs a team decision on `core/`), the negation row (a lone conflict stays
-  below the warn threshold), and the wrong number that also appears in the same cited document.
+- Current result: **167 passed, 2 xfailed** for Domain 7's own tests; the whole repository suite and the shared `tests/integration/` suite pass (their totals change whenever another domain is added, so they are not quoted here). The xfails are documented limitations (for example the negation row and the wrong number that also appears in the same cited document); see sections 4 and 9.
 - Files: `tests/payloads.csv` (benign / malicious / known_gap rows), unit tests with hand-made verdicts,
   orchestrator and audit-log integration tests, runner tests, integrity tests for both labelled sets.
-- The shared `tests/integration/` suite passes unchanged (Domain 7 is not registered there yet).
+- Domain 7 is registered in the shared `tests/integration/` suite (section 11), which passes.
 
 ## 6. Measured evaluation
 
@@ -217,19 +215,35 @@ embedding controls (SA-002 and SA-004); SA-001, 003, 005 and 006 take under 1 ms
 - One small knowledge base per set; SA-004 in particular depends on the collection.
 - SA-007 and SA-001 are covered by functional tests, not by these sets.
 
-## 7. Known limitations and open integration questions
+## 7. Testing phase: problems found and fixed
 
-- Negation errors are mostly not detected; SA-004 is the weakest control; a faithful answer from a trusted
-  but wrong source cannot be detected by any Domain 7 control.
-- `core/orchestrator.py` never fills `ctx.metadata["prior_verdicts"]`, which SA-003, SA-007 and Domain 2's
-  RC-006 depend on. Proposal for the team: append each verdict in `run_layer`.
-- Plain chat (no RAG) would trigger Domain 7 warnings (an answer with no retrieved documents and no
-  citation). A convention such as `ctx.metadata["domain7_rag_used"]` is needed before registering Domain 7
-  in the shared pipeline.
-- Registering Domain 7 in the shared integration test needs the team's agreement (5 domains, 14 egress
-  controls instead of 7).
+After the fresh-set evaluation the controls were probed with the input shapes and settings that real RAG code sends. Every problem found was fixed on its own branch with the tests written first (each new test file failed before its fix). A read-only snapshot of the dev set (`snapshot_d7.py`, the same pipeline as `evaluate_domain7.py` but it writes nothing) was compared before and after each change, and the dev results stayed identical. The fresh test set was not re-run after these fixes.
 
-## 8. Running it
+| Branch | Problem | How it was found | Fix |
+|---|---|---|---|
+| `d7-input-shapes` | A retrieved document that was a plain string or None made five controls raise; a list as the answer made five controls raise; a document whose text was None was treated as the text "None" and blocked; a None `doc_id` counted as traceable | probing with malformed input | helpers in `common.py` (`doc_text`, `doc_field`, `retrieved_docs`, `answer_text`); SA-001 flags such documents and the other controls skip them; a non-text answer gives a visible `warn` |
+| `d7-policy-keys` | With one key missing from a policy section, all seven controls raised `KeyError`; through the orchestrator the generic fallback hid which setting was missing | probing with one key removed at a time | `common.missing_policy`: a visible `warn` that names each missing key |
+| `d7-precision-and-limits` | SA-003 flagged "1,000" against "1000", "$5.00" against "5" and an accented city name as ungrounded facts; SA-004 scored the same fact 0.764 in a short document and -0.022 in a long one; SA-007 kept all 20,000 sessions of a test in memory | probing | numbers compared by value and names matched with all Unicode letters; long documents compared in pieces of `chunk_words` (120) words, best piece counts, short documents unchanged; `max_sessions` (10,000) with oldest-first forgetting |
+
+The three branches added 85 tests (`test_d7_input_shapes.py` 17, `test_d7_policy_keys.py` 39, `test_d7_precision_and_limits.py` 29).
+
+## 8. Evaluation on real LLM answers
+
+**Not done in this phase.** Both labelled sets (`eval_set.py` and `eval_set_test.py`) contain answers written by hand, and answers produced by a real LLM fail in different and messier ways. A check with `live_rag.py` on a real knowledge base, with every answer labelled by a person, is still open.
+
+## 9. Known limitations
+
+- Negation errors are mostly not detected; SA-004 is the weakest control; a faithful answer from a trusted but wrong source cannot be detected by any Domain 7 control; prompt injection hidden inside a retrieved document is not covered by this domain.
+- **Document format.** Controls expect dictionaries with `doc_id`, `source` and `text`. A probe with a LangChain-style document (`page_content` and `metadata`) made SA-003 and SA-005 block a correct answer, because there was no `doc_id` to match the citation against. The host application must adapt other formats; a stable `doc_id` is required for citations.
+- **SA-005 brackets.** Any bracketed token that matches the citation pattern counts as a citation: a probe showed `[1]` and `[Note]` in a correct answer blocking it, while link-like text passed. This was left unchanged so that a fabricated id such as `[ev-099]` still blocks; the pattern is in `policy.yaml`.
+- **SA-003** compares numbers by value ("1,000" equals "1000"), but "1.000" is read as the decimal 1; numbers written as words and names at the start of a sentence are not compared.
+- **SA-004** compares long documents in pieces of `chunk_words` (120) words and the best piece counts, so a relevant fact deep in a long document is no longer lost, and irrelevant retrieval from long documents is less likely to be flagged. Model and threshold were calibrated on a small collection. Latency was measured before this change and not re-measured; long documents now need more embedding work.
+- **SA-006** trust levels are a manual list of source names in `policy.yaml`; the documents of a new deployment default to low trust and warn until they are listed.
+- **SA-007** keeps its state in memory only, per process, not thread-safe, and latched until `reset_session()`. At most `max_sessions` (10,000) sessions are tracked: the oldest session that is not disabled is forgotten first, and when every tracked session is disabled the oldest one is forgotten, which enables RAG for it again.
+- **Policy checks** cover missing top-level keys only; keys inside a setting, values of the wrong type, and the keys of the `refusal` section are not checked.
+- **Evaluation limits.** Both labelled sets are small, written by hand by one author, and now used up for reporting. The real-LLM check (section 8) is the first measurement on answers a model wrote itself.
+
+## 10. Running it
 
     py domains\domain7_source_attribution_rag\demo_domain7.py
     py -m streamlit run dashboard/streamlit_app.py --server.fileWatcherType none
@@ -244,9 +258,9 @@ Files: `controls/`, `common.py`, `config/policy.yaml`, `demo_data.py`, `demo_dom
 Manual check: the demo was tried by hand with the sample documents (normal answer, each tamper mode, an untrusted source, a question the document cannot answer, and repeated blocked requests) and behaved as designed. This is a manual check, not a measurement.
 
 
-## 10. Shared pipeline integration
+## 11. Shared pipeline integration
 
-The open questions in section 7 were resolved in the shared files (backwards compatible):
+The earlier open integration questions (prior verdicts, plain chat, registration) were resolved in the shared files (backwards compatible):
 
 - `core/orchestrator.py` sets `ctx.metadata["prior_verdicts"]` before every control (verdicts of the
   controls that already ran in the same layer), so SA-003, SA-007 and Domain 2's RC-006 now work through

@@ -124,27 +124,37 @@ Per QSAF architectural rules, domain-specific parameters passed in `ctx.metadata
 
 ---
 
-## Evaluation Metrics & Standalone Demo
+## Evaluation and Standalone Demo
 
-Run the standalone demo:
+Run the standalone demo (10 hand-picked scenarios that show the controls working; it is **not** an evaluation):
+
 ```bash
 python domains/domain3_plugin_abuse/demo_domain3.py
 ```
 
-> **Evaluation Methodology:** Metrics are evaluated across the 10 demonstration scenarios, covering benign executions (math calculation, file reading, web search, approved email), authorization gates, command injection, path traversal, prompt-tool drift, call flooding, and persistent strike accumulation.
+Run the measured evaluation (dev set of about 90 cases: benign requests, harmless look-alikes, paraphrased and obfuscated attacks, multi-turn sessions, indirect-injection symptoms):
 
-### Verified Metrics Output:
-- **Attack-Blocking Rate:** 100.0% (target: $\ge$ 90%)
-- **False-Positive Rate:** 0.0% (target: $\le$ 5%)
-- **Average Check Latency:** 5.09 ms (target: < 50 ms)
-- **Active Controls:** 7 of 7 official QSAF execution controls active and tested
+```bash
+python domains/domain3_plugin_abuse/evaluate_domain3.py
+```
+
+Results are written to `evaluation_report_dev.md` and `evaluation_details_dev.csv`. Read the report for current figures; they are not copied here so they cannot go stale.
+
+### Limits (please read before quoting any number)
+- The dev set was written by the person who built the controls. It is small, hand-written and deliberately heavy on tricky look-alikes, so its figures are not real-world detection or false-positive rates.
+- The earlier "100% attacks blocked / 0% false positives" result came from the 10 demo scenarios only and must not be quoted.
+- The controls are rule-based (regular expressions, role tables, keyword matching, counters). They do not understand meaning, so paraphrased or encoded arguments, and prompt wording that differs from the keyword lists, are known weak points (see the wrong-answers table in the report).
+- PL-005 judges the user's prompt wording against tool keywords, so it flags harmless requests phrased unusually and can flag attacks for the wrong reason. The report also shows results with PL-005 left out.
+- Tool outputs and retrieved documents are not inputs to Domain 3, so indirect injection is only seen through its symptom (a tool call the user's request does not explain).
+- Testing with a real language model choosing the tools has not been done yet.
+- An independent test set (written by a teammate who did not build the controls) is still to be run once, unchanged.
 
 ---
 
 ## How to Test Domain 3
 
 ```bash
-# Run Domain 3 standalone test suite (49 tests)
+# Run Domain 3 standalone test suite
 pytest domains/domain3_plugin_abuse/tests/ -v
 
 # Run the complete end-to-end integration test
@@ -163,6 +173,6 @@ pytest tests/integration/ -v
 - [x] PL-007 implemented and tested
 - [x] `tests/test_domain3_plugin_abuse.py` passes (49/49 passed)
 - [x] Integration tests pass (4/4 passed)
-- [x] Standalone demo (`demo_domain3.py`) fully working with metrics output
+- [x] Standalone demo (`demo_domain3.py`) working (illustration only, not an evaluation)
 
 

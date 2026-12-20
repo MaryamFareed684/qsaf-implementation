@@ -54,13 +54,20 @@ class Verdict:
     reason: str                 # short, human-readable explanation (shown on dashboard)
     evidence: dict[str, Any] = field(default_factory=dict)  # matched pattern, score, etc.
 
-    VALID_STATUSES = ("pass", "warn", "block", "escalate")
+    # "not_evaluated" = the control could not run (missing dependency such as an
+    # unavailable judge or an unconfigured signing key). It is NOT a warning:
+    # it must carry risk_score 0.0 and is reported as "degraded" in coverage.
+    VALID_STATUSES = ("pass", "warn", "block", "escalate", "not_evaluated")
 
     def __post_init__(self):
         if self.status not in self.VALID_STATUSES:
             raise ValueError(
                 f"Invalid Verdict.status '{self.status}'. "
                 f"Must be one of {self.VALID_STATUSES}."
+            )
+        if self.status == "not_evaluated" and self.risk_score != 0.0:
+            raise ValueError(
+                f"A 'not_evaluated' Verdict must have risk_score 0.0, got {self.risk_score}."
             )
         if not (0.0 <= self.risk_score <= 1.0):
             raise ValueError(
@@ -81,3 +88,6 @@ class PipelineResult:
     overall_risk_score: float
     verdicts: list[Verdict] = field(default_factory=list)
     blocked_by: Optional[str] = None   # control_id that caused a block, if any
+    # Coverage record for this layer: registered / eligible / executed / degraded /
+    # skipped (with a reason for every skipped control). Filled by the orchestrator.
+    coverage: dict = field(default_factory=dict)

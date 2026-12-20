@@ -1,1 +1,129 @@
-# Policy thresholds for Domain 6 — to be filled in Phase 2
+# domains/domain6_payload_integrity/config/policy.yaml
+# Settings for Domain 6: Payload Integrity & Signing (PY-001 to PY-007)
+# Each control reads ITS OWN section below via core.policy_loader.
+#
+# NOTE: the techniques, windows and thresholds are the TEAM'S OWN design. The QSAF Control Book
+# only gives a one-line description per control. SECRET KEYS NEVER GO IN THIS FILE: it only names
+# the environment variables that hold them.
+
+# --------------------------------------------------------------------------------------------
+# Shared by all Domain 6 controls (the "signing middleware" settings)
+# --------------------------------------------------------------------------------------------
+signing:
+  # Only these signature algorithms are accepted. Anything else (including "none") is rejected,
+  # which stops algorithm-downgrade tricks. hs256 = HMAC-SHA256.
+  allowed_algorithms: [hs256]
+  min_key_length: 16            # shorter secrets are treated as a misconfigured (weak) key
+  active_key_id: k1             # new signatures are made with this key
+  keys:
+    - id: k1
+      env_var: QSAF_SIGNING_KEY             # the secret itself lives ONLY in this environment variable
+      status: active
+    - id: k0
+      env_var: QSAF_SIGNING_KEY_PREVIOUS    # optional: previous key, accepted for verifying only
+      status: retired
+  # Text mixed into every signature so a signature made for one purpose cannot be reused for another.
+  contexts:
+    prompt: qsaf.prompt.v1
+    response: qsaf.response.v1
+    plugin: qsaf.plugin.v1
+    chain: qsaf.chain.v1
+  # Where upstream components put their signatures and replay tokens (RequestContext.metadata keys).
+  metadata_keys:
+    prompt_signature: domain6_prompt_signature
+    response_signature: domain6_response_signature
+    response_prompt_hash: domain6_response_prompt_hash
+    nonce: domain6_nonce
+    timestamp: domain6_timestamp
+  # Tool calls (RequestContext.tool_calls) are dicts. These are the field names we accept.
+  tool_call_fields:
+    name: [name, tool]
+    arguments: [arguments, args]
+    nonce: [nonce]
+    signature: [signature]
+
+# --------------------------------------------------------------------------------------------
+# PY-001: Prompt hash signing (auditable). Canonical JSON + SHA-256 + HMAC-SHA256.
+#   Signature present in metadata -> verify it. Absent -> sign the prompt and record the signature.
+# --------------------------------------------------------------------------------------------
+py_001_prompt_signing:
+  enabled: true
+  require_signature: false      # true = a request with no signature is blocked (strict mode)
+  on_missing_key: warn          # warn | block when no signing key is configured
+
+# --------------------------------------------------------------------------------------------
+# PY-002: Response payload signing (auditable). HMAC-SHA256 bound to the prompt hash.
+# --------------------------------------------------------------------------------------------
+py_002_response_signing:
+  enabled: true
+  require_signature: false
+  on_missing_key: warn
+
+# --------------------------------------------------------------------------------------------
+# PY-003: Plugin request signature enforcement (auditable).
+#   HMAC-SHA256 over canonical tool name + arguments + nonce. VERIFY-ONLY: an unsigned tool call is
+#   never "fixed" by signing it here, because that would let a forged call through.
+# --------------------------------------------------------------------------------------------
+py_003_plugin_signature:
+  enabled: true
+  mode: enforce                 # enforce = block bad/unsigned calls | audit = only warn (for roll-out)
+  on_missing_key: block         # fail closed: no key means we cannot trust any tool call
+  nonce_ttl_seconds: 600        # how long a tool-call nonce is remembered
+  max_nonces: 10000             # memory limit for remembered nonces
+
+# --------------------------------------------------------------------------------------------
+# PY-004: Signature verification middleware (auditable).
+#   One gate that checks EVERY signature present: algorithm allowed, key id known, signature valid.
+# --------------------------------------------------------------------------------------------
+py_004_verification_middleware:
+  enabled: true
+  warn_on_retired_key: true     # a valid signature made with a retired key is a rotation reminder
+
+# --------------------------------------------------------------------------------------------
+# PY-005: Nonce / replay token control (auditable). Unique nonce + timestamp window + expiring cache.
+# --------------------------------------------------------------------------------------------
+py_005_replay_control:
+  enabled: true
+  require_replay_token: false   # true = a request without nonce and timestamp is blocked
+  max_age_seconds: 300          # older than this = expired
+  max_future_skew_seconds: 30   # clock difference we tolerate for timestamps slightly in the future
+  nonce_min_length: 8
+  nonce_max_length: 128
+  nonce_ttl_seconds: 600        # must be at least max_age_seconds + max_future_skew_seconds
+  max_nonces: 10000             # memory limit; oldest nonces are dropped first
+
+# --------------------------------------------------------------------------------------------
+# PY-006: Hash chain lineage (auditable). Every exchange becomes a link: HMAC(previous link + record).
+#   Any edited, inserted or deleted record breaks every later link.
+# --------------------------------------------------------------------------------------------
+py_006_hash_chain:
+  enabled: true
+  on_missing_key: warn          # without a key the chain is a plain SHA-256 chain: not tamper-proof
+  verify_last_n: 1000           # how many recent links are re-checked on every request
+  max_links: 10000              # memory limit for the in-memory chain
+  file_path: ""                 # "" = memory only (default). A path = also persist links as JSONL.
+                                # Persisting needs team approval: it is a second file on top of the shared log.
+
+# --------------------------------------------------------------------------------------------
+# PY-007: Invalid signature escalation (hybrid). Policy-driven.
+#   One failure -> reject (block) and report an incident. Repeated failures -> escalate to a human.
+# --------------------------------------------------------------------------------------------
+py_007_escalation:
+  enabled: true
+  window_seconds: 600           # failures are counted inside this window
+  escalate_after_failures: 3    # this many failures from one session or user -> escalate
+  max_tracked_subjects: 5000
+  count_unsigned_tool_calls: true   # a tool call with no signature counts as a failure (same rule as PY-003)
+  default_action: block         # for reason codes not listed below
+  # reason code -> what to do (block | warn)
+  reason_actions:
+    bad_signature: block
+    unknown_key: block
+    alg_not_allowed: block
+    malformed: block
+    canonicalization_error: block
+    missing_signature: block
+    prompt_binding_mismatch: block
+    retired_key: warn
+    weak_key: warn
+    no_key_configured: warn

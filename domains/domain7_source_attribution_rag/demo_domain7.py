@@ -28,7 +28,7 @@ from domains.domain7_source_attribution_rag.demo_data import KNOWLEDGE_BASE
 
 DOMAIN = "Domain 7: Source Attribution & RAG Monitoring"
 KB = {d["doc_id"]: d for d in KNOWLEDGE_BASE}
-_SEVERITY = {"pass": 0, "warn": 1, "escalate": 2, "block": 3}
+_SEVERITY = {"pass": 0, "warn": 1, "escalate": 2, "block": 3, "not_evaluated": 0}
 
 SHORT_NAMES = {
     "SA-001": "Source Tracking",

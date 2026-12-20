@@ -1,1 +1,15 @@
-prompt,expected,notes
+scenario,label,expected_control,expected_status,notes
+Normal conversation (internal data),benign,none,pass,"Ordinary chat: labelled internal, kept 90 days, nothing to delete"
+Reply with an email address (confidential),benign,none,pass,"Personal data: labelled confidential, so it is kept only 30 days"
+Reply with a card number (restricted),issue,DG-003,warn,Restricted data is flagged and DG-007 deletes it automatically
+Manual label cannot lower a label,issue,DG-003,warn,The host tags the data 'public' but it holds an email: the downgrade is refused
+Expired records are purged,benign,none,pass,Three expired records from earlier requests are deleted and verified
+Expired record in an unregistered store,issue,DG-001,warn,"Domain 8 cannot delete from a store nobody registered, and says so"
+Embedding never outlives its source,benign,none,pass,"The embedding expires when its source prompt does (1 day), not after 90"
+Erasure request is fulfilled,benign,none,pass,"All of one person's data is deleted, verified, and a receipt is issued"
+Erasure blocked by an unreachable store,issue,DG-005,escalate,"One store is offline, so the request stays open and a human is called"
+Erasure request past the legal deadline,issue,DG-006,escalate,A request has been open 45 days (limit 30): compliance breach
+Old audit-log entries (report mode),issue,DG-004,warn,Two log entries are older than the limit; report mode only warns
+Old audit-log entries removed (enforce mode),benign,none,pass,Enforce mode rewrites the log without the two expired entries
+Expired data that cannot be deleted for days,issue,DG-006,escalate,A record has been overdue 10 days because its store is offline
+No stored records declared,benign,none,pass,"The host declared nothing, so there is nothing to track or delete"
