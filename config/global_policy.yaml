@@ -27,3 +27,9 @@ cross_domain_rules:
     prompt_action_risk: 0.8
     tool_action_status: block        # role signal + a call to a sensitive tool (execution)
     tool_action_risk: 0.95
+
+# Alert routing (core/alerts.py): every escalate verdict, from any control or layer, becomes an alert record
+# for a human reviewer in logs/audit/escalation_alerts.jsonl.
+alert_routing:
+  enabled: true
+  skip_controls: [PI-004, PI-005, PI-006]   # PI-006 already routes these, so they are not alerted twice
