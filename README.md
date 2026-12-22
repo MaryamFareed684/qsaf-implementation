@@ -17,7 +17,7 @@ Mitigation Framework for Cognitive Degradation in Agentic AI" (arXiv 2507.15330)
 
 | Domain | Folder | Controls | Layers |
 |---|---|---|---|
-| 1 Prompt Injection Protection | domain1_prompt_injection | 8 (PI-001 to PI-008, PI-008 is a project addition) | ingress |
+| 1 Prompt Injection Protection | domain1_prompt_injection | 8 (PI-001 to PI-008; PI-008 is in the Domain 1 detail manual, not in the Control Book's one-line list) | ingress |
 | 2 Role and Context Manipulation | domain2_role_context | 7 | ingress |
 | 3 Plugin Abuse Monitoring | domain3_plugin_abuse | 7 | execution |
 | 4 Output Risk and Response Control | domain4_output_risk | 7 | egress |
@@ -95,6 +95,7 @@ Configuration:
 - `docs/domain10_reply_loop.md`: BC-006 detects a reply that repeats itself.
 - `docs/poisoned_rag_cases.md`: fluent poisoned answers and the documented gap.
 - `docs/end_to_end_demo.md`: the scripted demo and what building it found.
+- `docs/traceability.md`: the control register and the standards mapping (files in `docs/traceability/`, alignment only).
 - Each domain folder has its own README with its controls, tests and limits.
 
 ## Repository structure
@@ -114,8 +115,8 @@ Configuration:
   for every domain.
 - An independent test set written by someone who did not build the controls, and a test against a real LLM or
   agent workflow.
-- Traceability matrix and alignment mapping to OWASP, NIST AI RMF, CSA AICM, ISO/IEC 42001, MITRE ATLAS and
-  AIUC-1 (alignment only, not a compliance claim).
+- Review of the traceability register and the standards mapping by the supervisor and the team. The mapping is a
+  team proposal (alignment only, not a compliance claim) and the control-by-control evidence is still thin.
 - Domains 5 and 9.
 
 ## Contributing

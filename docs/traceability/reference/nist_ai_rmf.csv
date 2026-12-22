@@ -1,0 +1,5 @@
+ref_id,name,verified,source
+GOVERN,GOVERN,yes,"NIST AI RMF 1.0 (NIST AI 100-1), the four core functions; mapped at function level only"
+MAP,MAP,yes,"NIST AI RMF 1.0 (NIST AI 100-1), the four core functions; mapped at function level only"
+MEASURE,MEASURE,yes,"NIST AI RMF 1.0 (NIST AI 100-1), the four core functions; mapped at function level only"
+MANAGE,MANAGE,yes,"NIST AI RMF 1.0 (NIST AI 100-1), the four core functions; mapped at function level only"

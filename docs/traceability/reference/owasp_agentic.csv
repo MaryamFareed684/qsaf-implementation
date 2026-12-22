@@ -1,0 +1,11 @@
+ref_id,name,verified,source
+ASI01,Agent Goal Hijack,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI02,Tool Misuse and Exploitation,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI03,Identity and Privilege Abuse,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI04,Agentic Supply Chain Vulnerabilities,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI05,Unexpected Code Execution,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI06,Memory and Context Poisoning,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI07,Insecure Inter-Agent Communications,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI08,Cascading Failures,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI09,Human-Agent Trust Exploitation,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
+ASI10,Rogue Agents,partial,"OWASP Top 10 for Agentic Applications, names as cited by CSA for the December 2025 edition; a 2026 edition exists, so check the names against the current text"
