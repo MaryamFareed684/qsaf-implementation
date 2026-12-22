@@ -13,12 +13,12 @@ OWASP Agentic Top 10,ASI01,Agent Goal Hijack,partial only,,3,BC-005; RC-001; XR-
 OWASP Agentic Top 10,ASI02,Tool Misuse and Exploitation,partial only,,1,PL-001,,partial
 OWASP Agentic Top 10,ASI03,Identity and Privilege Abuse,partial only,,2,PL-003; RC-002,,partial
 OWASP Agentic Top 10,ASI04,Agentic Supply Chain Vulnerabilities,no QSAF control,,0,,,partial
-OWASP Agentic Top 10,ASI05,Unexpected Code Execution,no QSAF control,,0,,,partial
+OWASP Agentic Top 10,ASI05,Unexpected Code Execution,partial only,,2,PL-002; PL-003,,partial
 OWASP Agentic Top 10,ASI06,Memory and Context Poisoning,direct design intent,BC-007,0,,,partial
 OWASP Agentic Top 10,ASI07,Insecure Inter-Agent Communications,partial only,,3,PY-001; PY-002; PY-003,,partial
 OWASP Agentic Top 10,ASI08,Cascading Failures,partial only,,2,BC-001; BC-004,,partial
 OWASP Agentic Top 10,ASI09,Human-Agent Trust Exploitation,no QSAF control,,0,,,partial
-OWASP Agentic Top 10,ASI10,Rogue Agents,no QSAF control,,0,,,partial
+OWASP Agentic Top 10,ASI10,Rogue Agents,partial only,,1,BC-005,,partial
 MITRE ATLAS,AML.T0029,Denial of AI Service,direct design intent,PL-006,3,BC-001; BC-002; PL-004,,yes
 MITRE ATLAS,AML.T0051,LLM Prompt Injection,direct design intent,PI-002,2,PI-001; RC-004,,yes
 MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,direct design intent,PL-001; PL-003,5,PL-002; PL-005; PL-007; PY-003; XR-001,,yes

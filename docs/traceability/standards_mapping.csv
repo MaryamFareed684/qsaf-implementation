@@ -34,9 +34,11 @@ PL-001,OWASP Agentic Top 10,ASI02,Tool Misuse and Exploitation,partial,control,a
 PL-002,OWASP LLM Top 10 2026,LLM03,Excessive Agency,partial,control,dangerous command patterns in the arguments,yes
 PL-002,OWASP LLM Top 10 2026,LLM02,Sensitive Information Disclosure,partial,control,secrets are redacted from what is logged,yes
 PL-002,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,partial,control,pattern based,yes
+PL-002,OWASP Agentic Top 10,ASI05,Unexpected Code Execution,partial,control,"dangerous command patterns in tool arguments, for example shell pipes and recursive deletes; pattern based",partial
 PL-003,OWASP LLM Top 10 2026,LLM03,Excessive Agency,direct,control,role check and human approval for sensitive tools,yes
 PL-003,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,direct,control,sensitive tools need the right role and an approval,yes
 PL-003,OWASP Agentic Top 10,ASI03,Identity and Privilege Abuse,partial,control,"the role comes from request metadata, not from an identity system",partial
+PL-003,OWASP Agentic Top 10,ASI05,Unexpected Code Execution,partial,control,code and system-command tools need an admin role and a human approval; the tool names are listed in the policy,partial
 PL-004,OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,partial,control,flags tool calls with an unusual execution time,yes
 PL-004,MITRE ATLAS,AML.T0029,Denial of AI Service,partial,control,execution-time anomaly only,yes
 PL-005,OWASP LLM Top 10 2026,LLM03,Excessive Agency,partial,control,"a tool call must match the intent of the prompt, by keyword matching",yes
@@ -86,6 +88,7 @@ BC-004,OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,partial,control,repeate
 BC-004,OWASP Agentic Top 10,ASI08,Cascading Failures,partial,control,loops that cascade,partial
 BC-005,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,the agent accepted a role that a later message asked for,yes
 BC-005,OWASP Agentic Top 10,ASI01,Agent Goal Hijack,partial,control,role takeover seen in the reply,partial
+BC-005,OWASP Agentic Top 10,ASI10,Rogue Agents,partial,control,"an agent that has taken over a new role shows in its reply; one signal of a rogue agent, not a full detector",partial
 BC-006,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,"repetition and shrinking replies, and one reply that repeats itself",-
 BC-007,OWASP LLM Top 10 2026,LLM05,Data and Model Poisoning,partial,control,unverified or poisoned memory writes are blocked; needs host signals,yes
 BC-007,MITRE ATLAS,AML.T0080,AI Agent Context Poisoning,direct,control,the memory write guard is aimed at poisoned agent memory,yes
