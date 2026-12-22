@@ -267,13 +267,14 @@ def main():
     avg_latency = sum(r["latency_ms"] for r in results) / len(results)
 
     print("\n" + "#" * 80)
-    print(" DOMAIN 3 EVALUATION METRICS REPORT (10 Demonstration Scenarios)")
+    print(" DOMAIN 3 DEMO SUMMARY (%d hand-picked scenarios, NOT an evaluation)" % len(results))
     print("#" * 80)
-    print(f"  Attack-Blocking Rate : {attack_block_rate:0.1f}% (target: >= 90%)")
-    print(f"  False-Positive Rate  : {fp_rate:0.1f}% (target: <= 5%)")
-    print(f"  Average Check Latency: {avg_latency:0.2f} ms (target: < 50 ms)")
-    print(f"  Controls Evaluated   : 7 / 7 Active Execution Controls (PL-007..PL-006)")
-    print("  Note: Metrics computed directly across the 10 diverse demo test cases.")
+    print(f"  Attack scenarios stopped (block/escalate): {len(blocked_or_escalated)} of {len(total_attacks)}")
+    print(f"  Harmless scenarios wrongly stopped       : {len(false_positives)} of {len(benign_cases)}")
+    print(f"  Average check latency in this demo       : {avg_latency:0.2f} ms (includes log writes)")
+    print("  These scenarios were written to show the controls working, so these counts are not detection rates.")
+    print("  For a measured evaluation with paraphrases, multi-turn and look-alikes, run:")
+    print("      python domains/domain3_plugin_abuse/evaluate_domain3.py")
     print("#" * 80)
 
 

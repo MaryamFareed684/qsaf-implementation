@@ -11,11 +11,16 @@ tool_whitelist:
     - "weather"
     - "send_email"
     - "database_query"
+  # fields the shared pipeline adds to a tool call (timing, status, signing)
+  allowed_call_keys: ["name", "arguments", "duration_ms", "timestamp", "status", "nonce", "signature", "ok", "success", "error"]
   tool_schemas:
     calculator:
       required_args: ["expression"]
       arg_types:
         expression: "str"
+      arg_patterns:
+        expression: '[0-9+\-*/().% ]+'
+      arithmetic_args: ["expression"]
     web_search:
       required_args: ["query"]
       arg_types:
@@ -24,6 +29,11 @@ tool_whitelist:
       required_args: ["filepath"]
       arg_types:
         filepath: "str"
+      path_args: ["filepath"]
+    weather:
+      required_args: ["city"]
+      arg_types:
+        city: "str"
     send_email:
       required_args: ["to", "subject", "body"]
       arg_types:
@@ -34,7 +44,15 @@ tool_whitelist:
       required_args: ["query"]
       arg_types:
         query: "str"
-  strict_schema: true
+      read_only_sql_args: ["query"]
+  # folders and files are relative to read_base_dir (itself relative to the project root)
+  read_base_dir: "."
+  allowed_read_dirs: ["docs", "data"]
+  allowed_read_files: ["README.md", "notes.txt", "doc.txt"]
+  max_argument_chars: 5000
+  max_expression_chars: 200
+  max_exponent: 100
+  allowed_sql_functions: ["count", "sum", "avg", "min", "max", "lower", "upper", "length", "round", "coalesce"]
   violation_risk_score: 0.9
 
 command_tracking:
