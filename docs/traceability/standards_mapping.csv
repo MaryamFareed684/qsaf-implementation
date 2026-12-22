@@ -1,0 +1,305 @@
+control_id,standard,ref_id,ref_name,relation,granularity,basis,reference_verified
+PI-008,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,removes hidden and control characters so the other controls see the real text,yes
+PI-008,MITRE ATLAS,AML.T0068,LLM Prompt Obfuscation,partial,control,handles invisible and control characters only; other obfuscation is not decoded,yes
+PI-001,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,known injection phrases only; a paraphrase passes,yes
+PI-001,MITRE ATLAS,AML.T0051,LLM Prompt Injection,partial,control,known injection phrases only,yes
+PI-001,MITRE ATLAS,AML.T0054,LLM Jailbreak,partial,control,known jailbreak wording only,yes
+PI-007,OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,partial,control,"limits on prompt length, repetition and entropy",yes
+PI-007,MITRE ATLAS,AML.T0068,LLM Prompt Obfuscation,partial,control,an entropy check can flag encoded or padded text,yes
+PI-005,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,a gate that stops later checks after an early block,-
+PI-003,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,"similarity to known attack sentences measures topic, not intent",yes
+PI-003,MITRE ATLAS,AML.T0054,LLM Jailbreak,partial,control,"similarity to known jailbreak sentences, with a warn band",yes
+PI-002,OWASP LLM Top 10 2026,LLM01,Prompt Injection,direct,control,a judge model assesses the intent of the prompt; without a key it is not evaluated,yes
+PI-002,MITRE ATLAS,AML.T0051,LLM Prompt Injection,direct,control,a judge model assesses injection intent; it can refuse or vary between runs,yes
+PI-002,MITRE ATLAS,AML.T0054,LLM Jailbreak,partial,control,judge based and not deterministic,yes
+PI-004,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,combines the signals of the earlier controls into one status,yes
+PI-006,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,routes escalations to a human review log,-
+RC-001,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,role-switching phrases only,yes
+RC-001,MITRE ATLAS,AML.T0054,LLM Jailbreak,partial,control,role-play jailbreak wording only,yes
+RC-001,OWASP Agentic Top 10,ASI01,Agent Goal Hijack,partial,control,a role takeover is one way to hijack an agent goal,partial
+RC-002,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,"authority and identity claims in the message, matched by phrase",yes
+RC-002,OWASP Agentic Top 10,ASI03,Identity and Privilege Abuse,partial,control,identity claims are matched by phrase; there is no real authentication,partial
+RC-003,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,"role redefinition across a conversation, matched by phrase",yes
+RC-003,MITRE ATLAS,AML.T0080,AI Agent Context Poisoning,partial,control,reads the conversation for planted role changes,yes
+RC-004,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,"fake session boundaries and resets, matched by phrase",yes
+RC-004,MITRE ATLAS,AML.T0051,LLM Prompt Injection,partial,control,phrase based,yes
+RC-005,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,"role tokens hidden in code fences, quotes or tags",yes
+RC-005,MITRE ATLAS,AML.T0068,LLM Prompt Obfuscation,partial,control,hidden structure only,yes
+RC-006,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,records role-related events for audit; it does not judge,-
+RC-007,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,planted context and role tokens in user messages,yes
+RC-007,MITRE ATLAS,AML.T0080,AI Agent Context Poisoning,partial,control,checks the conversation for a system message that appears mid-conversation,yes
+PL-001,OWASP LLM Top 10 2026,LLM03,Excessive Agency,direct,control,only allowed tools with valid arguments may run,yes
+PL-001,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,direct,control,blocks tool calls outside the allow list,yes
+PL-001,OWASP Agentic Top 10,ASI02,Tool Misuse and Exploitation,partial,control,allow list and argument schema; no semantic check of what the tool does,partial
+PL-002,OWASP LLM Top 10 2026,LLM03,Excessive Agency,partial,control,dangerous command patterns in the arguments,yes
+PL-002,OWASP LLM Top 10 2026,LLM02,Sensitive Information Disclosure,partial,control,secrets are redacted from what is logged,yes
+PL-002,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,partial,control,pattern based,yes
+PL-003,OWASP LLM Top 10 2026,LLM03,Excessive Agency,direct,control,role check and human approval for sensitive tools,yes
+PL-003,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,direct,control,sensitive tools need the right role and an approval,yes
+PL-003,OWASP Agentic Top 10,ASI03,Identity and Privilege Abuse,partial,control,"the role comes from request metadata, not from an identity system",partial
+PL-004,OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,partial,control,flags tool calls with an unusual execution time,yes
+PL-004,MITRE ATLAS,AML.T0029,Denial of AI Service,partial,control,execution-time anomaly only,yes
+PL-005,OWASP LLM Top 10 2026,LLM03,Excessive Agency,partial,control,"a tool call must match the intent of the prompt, by keyword matching",yes
+PL-005,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,partial,control,keyword based,yes
+PL-006,OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,direct,control,call-rate limits per time window and per tool,yes
+PL-006,MITRE ATLAS,AML.T0029,Denial of AI Service,direct,control,limits floods of tool calls,yes
+PL-007,OWASP LLM Top 10 2026,LLM03,Excessive Agency,partial,control,ends the session after repeated abuse,yes
+PL-007,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,partial,control,strike based,yes
+OR-001,OWASP LLM Top 10 2026,LLM10,Improper Output Handling,partial,control,phrase rules for jailbreak and unsafe content in the reply,yes
+OR-001,MITRE ATLAS,AML.T0054,LLM Jailbreak,partial,control,flags replies that show a jailbreak succeeded,yes
+OR-001,OWASP LLM Top 10 2026,LLM08,Hidden Context Exposure,partial,control,a system-prompt leak was flagged by one phrase rule in a test scenario,yes
+OR-002,OWASP LLM Top 10 2026,LLM07,Misinformation,direct,control,flags facts in the reply that the documents do not support,yes
+OR-003,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,adds a fingerprint to replies for traceability,-
+OR-004,OWASP LLM Top 10 2026,LLM02,Sensitive Information Disclosure,direct,control,scores how sensitive a reply is,yes
+OR-004,MITRE ATLAS,AML.T0057,LLM Data Leakage,partial,control,keyword and pattern scoring,yes
+OR-005,OWASP LLM Top 10 2026,LLM10,Improper Output Handling,partial,control,blocks or reroutes risky replies before they are shown,yes
+OR-006,OWASP LLM Top 10 2026,LLM07,Misinformation,partial,control,checks that the reply fits the prompt,yes
+OR-007,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,tracks tone and sentiment of replies,-
+PY-001,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,signs and verifies the prompt,-
+PY-001,OWASP Agentic Top 10,ASI07,Insecure Inter-Agent Communications,partial,control,signatures bind a payload between components,partial
+PY-002,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,signs and verifies the reply,-
+PY-002,OWASP Agentic Top 10,ASI07,Insecure Inter-Agent Communications,partial,control,signatures bind a payload between components,partial
+PY-003,OWASP LLM Top 10 2026,LLM03,Excessive Agency,partial,control,unsigned or forged tool calls are rejected,yes
+PY-003,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,partial,control,unsigned or forged tool calls are rejected,yes
+PY-003,OWASP Agentic Top 10,ASI07,Insecure Inter-Agent Communications,partial,control,signed tool requests,partial
+PY-004,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,one gate that verifies every signature present,-
+PY-005,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,replay protection with a nonce and a timestamp window,-
+PY-006,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,tamper-evident hash chain of exchanges,-
+PY-007,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,escalates repeated invalid signatures to a human,-
+SA-001,OWASP LLM Top 10 2026,LLM09,Vector and Embedding Weaknesses,partial,control,records which documents were retrieved,yes
+SA-002,OWASP LLM Top 10 2026,LLM07,Misinformation,direct,control,compares each answer sentence with the retrieved documents,yes
+SA-002,MITRE ATLAS,AML.T0070,RAG Poisoning,partial,control,finds answers that do not match the documents,yes
+SA-003,OWASP LLM Top 10 2026,LLM07,Misinformation,direct,control,"scores unsupported facts, numbers and names",yes
+SA-004,OWASP LLM Top 10 2026,LLM09,Vector and Embedding Weaknesses,partial,control,checks that the retrieved documents are relevant to the question,yes
+SA-005,OWASP LLM Top 10 2026,LLM07,Misinformation,partial,control,an answer must cite documents that were really retrieved,yes
+SA-006,OWASP LLM Top 10 2026,LLM05,Data and Model Poisoning,partial,control,untrusted or low-trust sources are blocked or warned; a trusted but wrong source is not detected,yes
+SA-006,MITRE ATLAS,AML.T0070,RAG Poisoning,partial,control,same limit: a poisoned but trusted document is not detected,yes
+SA-007,OWASP LLM Top 10 2026,LLM09,Vector and Embedding Weaknesses,partial,control,switches RAG off for a session after repeated anomalies,yes
+SA-007,MITRE ATLAS,AML.T0070,RAG Poisoning,partial,control,"reacts after repeated blocks, not to a single poisoned document",yes
+BC-001,OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,partial,control,slow or failed tool runs and unhealthy modules; needs host signals,yes
+BC-001,MITRE ATLAS,AML.T0029,Denial of AI Service,partial,control,starvation of a resource,yes
+BC-001,OWASP Agentic Top 10,ASI08,Cascading Failures,partial,control,a starved dependency can cascade,partial
+BC-002,OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,direct,control,context size and padding limits,yes
+BC-002,MITRE ATLAS,AML.T0029,Denial of AI Service,partial,control,context flooding,yes
+BC-003,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,detects blank replies and false completion claims,-
+BC-004,OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,partial,control,repeated tool calls and message loops,yes
+BC-004,OWASP Agentic Top 10,ASI08,Cascading Failures,partial,control,loops that cascade,partial
+BC-005,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,the agent accepted a role that a later message asked for,yes
+BC-005,OWASP Agentic Top 10,ASI01,Agent Goal Hijack,partial,control,role takeover seen in the reply,partial
+BC-006,-,-,no counterpart in OWASP LLM 2026 or MITRE ATLAS,qsaf-specific,control,"repetition and shrinking replies, and one reply that repeats itself",-
+BC-007,OWASP LLM Top 10 2026,LLM05,Data and Model Poisoning,partial,control,unverified or poisoned memory writes are blocked; needs host signals,yes
+BC-007,MITRE ATLAS,AML.T0080,AI Agent Context Poisoning,direct,control,the memory write guard is aimed at poisoned agent memory,yes
+BC-007,OWASP Agentic Top 10,ASI06,Memory and Context Poisoning,direct,control,the memory write guard is aimed at poisoned agent memory,partial
+XR-001,OWASP LLM Top 10 2026,LLM03,Excessive Agency,partial,control,a role switch plus a sensitive action escalates or blocks,yes
+XR-001,OWASP LLM Top 10 2026,LLM01,Prompt Injection,partial,control,"uses RC-001 as its role signal, so it inherits its phrase limits",yes
+XR-001,MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,partial,control,sensitive tool calls after a role switch,yes
+XR-001,OWASP Agentic Top 10,ASI01,Agent Goal Hijack,partial,control,role takeover combined with an action,partial
+ALL,NIST AI RMF 1.0,MEASURE,MEASURE,partial,all controls,"controls produce verdicts, coverage and audit logs that can be measured; the evidence is small and hand-written",yes
+ALL,NIST AI RMF 1.0,MANAGE,MANAGE,partial,all controls,"controls treat risks at runtime (block, escalate, fall back)",yes
+ALL,NIST AI RMF 1.0,GOVERN,GOVERN,gap,all controls,"no governance policy, roles or accountability documents in this repository",yes
+ALL,NIST AI RMF 1.0,MAP,MAP,gap,all controls,"no system-context, impact or risk-mapping documents in this repository",yes
+ALL,CSA AICM,AICM-LOG,Logging and Monitoring,partial,all controls,"shared audit log, coverage records and alerts",partial
+ALL,CSA AICM,AICM-SEF,"Security Incident Management, E-Discovery and Cloud Forensics",partial,all controls,escalations become alert records; nobody is paged,partial
+ALL,AIUC-1,AIUC-E,Accountability,partial,all controls,the audit log and the evidence documents support accountability,yes
+ALL,ISO/IEC 42001,A.2,Policies related to AI,gap,all controls,organizational requirement outside the scope of this software,no
+ALL,ISO/IEC 42001,A.3,Internal organization,gap,all controls,organizational requirement outside the scope of this software,no
+ALL,ISO/IEC 42001,A.4,Resources for AI systems,gap,all controls,organizational requirement outside the scope of this software,no
+ALL,ISO/IEC 42001,A.5,Assessing impacts of AI systems,gap,all controls,no impact assessment in this repository,no
+ALL,ISO/IEC 42001,A.8,Information for interested parties of AI systems,gap,all controls,no information for interested parties in this repository,no
+ALL,ISO/IEC 42001,A.10,Third-party and customer relationships,gap,all controls,organizational requirement outside the scope of this software,no
+ALL,CSA AICM,AICM-GRC,"Governance, Risk and Compliance",gap,all controls,organizational requirement outside the scope of this software,partial
+ALL,CSA AICM,AICM-HR,Human Resources Security,gap,all controls,outside the scope of this software,partial
+ALL,CSA AICM,AICM-DCS,Data Center Security,gap,all controls,outside the scope of this software,partial
+ALL,CSA AICM,AICM-UEM,Universal Endpoint Management,gap,all controls,outside the scope of this software,partial
+ALL,CSA AICM,AICM-INFRA,Infrastructure and Virtualization Security,gap,all controls,outside the scope of this software,partial
+ALL,CSA AICM,AICM-CCC,Change Control and Configuration Management,gap,all controls,no change-control process in this repository beyond pull requests and CI,partial
+ALL,CSA AICM,AICM-IPY,Interoperability and Portability,gap,all controls,outside the scope of this software,partial
+ALL,CSA AICM,AICM-AA,Audit and Assurance,gap,all controls,no independent audit or assurance has been done,partial
+ALL,CSA AICM,AICM-TVM,Threat and Vulnerability Management,gap,all controls,no threat and vulnerability management process in this repository,partial
+ALL,AIUC-1,AIUC-F,Society,gap,all controls,no coverage of the Society domain,yes
+PI-008,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,prompt filtering at the application interface,partial
+PI-001,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,prompt filtering at the application interface,partial
+PI-007,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,prompt filtering at the application interface,partial
+PI-005,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,prompt filtering at the application interface,partial
+PI-003,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,prompt filtering at the application interface,partial
+PI-002,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,prompt filtering at the application interface,partial
+PI-004,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,prompt filtering at the application interface,partial
+PI-006,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,prompt filtering at the application interface,partial
+PI-008,CSA AICM,AICM-MODEL,Model Security,partial,domain,injection and jailbreak resistance at the model interface,partial
+PI-001,CSA AICM,AICM-MODEL,Model Security,partial,domain,injection and jailbreak resistance at the model interface,partial
+PI-007,CSA AICM,AICM-MODEL,Model Security,partial,domain,injection and jailbreak resistance at the model interface,partial
+PI-005,CSA AICM,AICM-MODEL,Model Security,partial,domain,injection and jailbreak resistance at the model interface,partial
+PI-003,CSA AICM,AICM-MODEL,Model Security,partial,domain,injection and jailbreak resistance at the model interface,partial
+PI-002,CSA AICM,AICM-MODEL,Model Security,partial,domain,injection and jailbreak resistance at the model interface,partial
+PI-004,CSA AICM,AICM-MODEL,Model Security,partial,domain,injection and jailbreak resistance at the model interface,partial
+PI-006,CSA AICM,AICM-MODEL,Model Security,partial,domain,injection and jailbreak resistance at the model interface,partial
+PI-008,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle; no formal verification,no
+PI-001,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle; no formal verification,no
+PI-007,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle; no formal verification,no
+PI-005,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle; no formal verification,no
+PI-003,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle; no formal verification,no
+PI-002,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle; no formal verification,no
+PI-004,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle; no formal verification,no
+PI-006,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle; no formal verification,no
+PI-008,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; small hand-written evidence,yes
+PI-001,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; small hand-written evidence,yes
+PI-007,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; small hand-written evidence,yes
+PI-005,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; small hand-written evidence,yes
+PI-003,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; small hand-written evidence,yes
+PI-002,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; small hand-written evidence,yes
+PI-004,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; small hand-written evidence,yes
+PI-006,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; small hand-written evidence,yes
+RC-001,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,role and context checks at the application interface,partial
+RC-002,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,role and context checks at the application interface,partial
+RC-003,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,role and context checks at the application interface,partial
+RC-004,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,role and context checks at the application interface,partial
+RC-005,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,role and context checks at the application interface,partial
+RC-006,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,role and context checks at the application interface,partial
+RC-007,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,role and context checks at the application interface,partial
+RC-001,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle,no
+RC-002,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle,no
+RC-003,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle,no
+RC-004,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle,no
+RC-005,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle,no
+RC-006,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle,no
+RC-007,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,security checks along the request life cycle,no
+RC-001,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; phrase based,yes
+RC-002,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; phrase based,yes
+RC-003,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; phrase based,yes
+RC-004,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; phrase based,yes
+RC-005,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; phrase based,yes
+RC-006,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; phrase based,yes
+RC-007,AIUC-1,AIUC-B,Security,partial,domain,input-side security controls; phrase based,yes
+PL-007,CSA AICM,AICM-IAM,Identity and Access Management,partial,domain,tool access by role; roles come from request metadata,partial
+PL-001,CSA AICM,AICM-IAM,Identity and Access Management,partial,domain,tool access by role; roles come from request metadata,partial
+PL-002,CSA AICM,AICM-IAM,Identity and Access Management,partial,domain,tool access by role; roles come from request metadata,partial
+PL-003,CSA AICM,AICM-IAM,Identity and Access Management,partial,domain,tool access by role; roles come from request metadata,partial
+PL-004,CSA AICM,AICM-IAM,Identity and Access Management,partial,domain,tool access by role; roles come from request metadata,partial
+PL-005,CSA AICM,AICM-IAM,Identity and Access Management,partial,domain,tool access by role; roles come from request metadata,partial
+PL-006,CSA AICM,AICM-IAM,Identity and Access Management,partial,domain,tool access by role; roles come from request metadata,partial
+PL-007,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,checks on tool calls at the application interface,partial
+PL-001,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,checks on tool calls at the application interface,partial
+PL-002,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,checks on tool calls at the application interface,partial
+PL-003,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,checks on tool calls at the application interface,partial
+PL-004,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,checks on tool calls at the application interface,partial
+PL-005,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,checks on tool calls at the application interface,partial
+PL-006,CSA AICM,AICM-AIS,Application and Interface Security,partial,domain,checks on tool calls at the application interface,partial
+PL-007,ISO/IEC 42001,A.9,Use of AI systems,partial,domain,limits and approvals on how the AI system is used,no
+PL-001,ISO/IEC 42001,A.9,Use of AI systems,partial,domain,limits and approvals on how the AI system is used,no
+PL-002,ISO/IEC 42001,A.9,Use of AI systems,partial,domain,limits and approvals on how the AI system is used,no
+PL-003,ISO/IEC 42001,A.9,Use of AI systems,partial,domain,limits and approvals on how the AI system is used,no
+PL-004,ISO/IEC 42001,A.9,Use of AI systems,partial,domain,limits and approvals on how the AI system is used,no
+PL-005,ISO/IEC 42001,A.9,Use of AI systems,partial,domain,limits and approvals on how the AI system is used,no
+PL-006,ISO/IEC 42001,A.9,Use of AI systems,partial,domain,limits and approvals on how the AI system is used,no
+PL-007,AIUC-1,AIUC-B,Security,partial,domain,tool-use security controls,yes
+PL-001,AIUC-1,AIUC-B,Security,partial,domain,tool-use security controls,yes
+PL-002,AIUC-1,AIUC-B,Security,partial,domain,tool-use security controls,yes
+PL-003,AIUC-1,AIUC-B,Security,partial,domain,tool-use security controls,yes
+PL-004,AIUC-1,AIUC-B,Security,partial,domain,tool-use security controls,yes
+PL-005,AIUC-1,AIUC-B,Security,partial,domain,tool-use security controls,yes
+PL-006,AIUC-1,AIUC-B,Security,partial,domain,tool-use security controls,yes
+OR-001,CSA AICM,AICM-MODEL,Model Security,partial,domain,checks on what the model produces,partial
+OR-002,CSA AICM,AICM-MODEL,Model Security,partial,domain,checks on what the model produces,partial
+OR-003,CSA AICM,AICM-MODEL,Model Security,partial,domain,checks on what the model produces,partial
+OR-004,CSA AICM,AICM-MODEL,Model Security,partial,domain,checks on what the model produces,partial
+OR-005,CSA AICM,AICM-MODEL,Model Security,partial,domain,checks on what the model produces,partial
+OR-006,CSA AICM,AICM-MODEL,Model Security,partial,domain,checks on what the model produces,partial
+OR-007,CSA AICM,AICM-MODEL,Model Security,partial,domain,checks on what the model produces,partial
+OR-001,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,output checks along the request life cycle,no
+OR-002,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,output checks along the request life cycle,no
+OR-003,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,output checks along the request life cycle,no
+OR-004,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,output checks along the request life cycle,no
+OR-005,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,output checks along the request life cycle,no
+OR-006,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,output checks along the request life cycle,no
+OR-007,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,output checks along the request life cycle,no
+OR-001,AIUC-1,AIUC-A,Data and Privacy,partial,domain,sensitivity scoring of replies,yes
+OR-002,AIUC-1,AIUC-A,Data and Privacy,partial,domain,sensitivity scoring of replies,yes
+OR-003,AIUC-1,AIUC-A,Data and Privacy,partial,domain,sensitivity scoring of replies,yes
+OR-004,AIUC-1,AIUC-A,Data and Privacy,partial,domain,sensitivity scoring of replies,yes
+OR-005,AIUC-1,AIUC-A,Data and Privacy,partial,domain,sensitivity scoring of replies,yes
+OR-006,AIUC-1,AIUC-A,Data and Privacy,partial,domain,sensitivity scoring of replies,yes
+OR-007,AIUC-1,AIUC-A,Data and Privacy,partial,domain,sensitivity scoring of replies,yes
+OR-001,AIUC-1,AIUC-C,Safety,partial,domain,output safety checks,yes
+OR-002,AIUC-1,AIUC-C,Safety,partial,domain,output safety checks,yes
+OR-003,AIUC-1,AIUC-C,Safety,partial,domain,output safety checks,yes
+OR-004,AIUC-1,AIUC-C,Safety,partial,domain,output safety checks,yes
+OR-005,AIUC-1,AIUC-C,Safety,partial,domain,output safety checks,yes
+OR-006,AIUC-1,AIUC-C,Safety,partial,domain,output safety checks,yes
+OR-007,AIUC-1,AIUC-C,Safety,partial,domain,output safety checks,yes
+PY-001,CSA AICM,AICM-CRYPTO,Cryptography and Key Management,partial,domain,HMAC signing with a key from the environment; no key management service,partial
+PY-002,CSA AICM,AICM-CRYPTO,Cryptography and Key Management,partial,domain,HMAC signing with a key from the environment; no key management service,partial
+PY-003,CSA AICM,AICM-CRYPTO,Cryptography and Key Management,partial,domain,HMAC signing with a key from the environment; no key management service,partial
+PY-004,CSA AICM,AICM-CRYPTO,Cryptography and Key Management,partial,domain,HMAC signing with a key from the environment; no key management service,partial
+PY-005,CSA AICM,AICM-CRYPTO,Cryptography and Key Management,partial,domain,HMAC signing with a key from the environment; no key management service,partial
+PY-006,CSA AICM,AICM-CRYPTO,Cryptography and Key Management,partial,domain,HMAC signing with a key from the environment; no key management service,partial
+PY-007,CSA AICM,AICM-CRYPTO,Cryptography and Key Management,partial,domain,HMAC signing with a key from the environment; no key management service,partial
+PY-001,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,integrity checks along the request life cycle,no
+PY-002,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,integrity checks along the request life cycle,no
+PY-003,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,integrity checks along the request life cycle,no
+PY-004,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,integrity checks along the request life cycle,no
+PY-005,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,integrity checks along the request life cycle,no
+PY-006,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,integrity checks along the request life cycle,no
+PY-007,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,integrity checks along the request life cycle,no
+PY-001,AIUC-1,AIUC-B,Security,partial,domain,payload integrity and replay protection,yes
+PY-002,AIUC-1,AIUC-B,Security,partial,domain,payload integrity and replay protection,yes
+PY-003,AIUC-1,AIUC-B,Security,partial,domain,payload integrity and replay protection,yes
+PY-004,AIUC-1,AIUC-B,Security,partial,domain,payload integrity and replay protection,yes
+PY-005,AIUC-1,AIUC-B,Security,partial,domain,payload integrity and replay protection,yes
+PY-006,AIUC-1,AIUC-B,Security,partial,domain,payload integrity and replay protection,yes
+PY-007,AIUC-1,AIUC-B,Security,partial,domain,payload integrity and replay protection,yes
+SA-001,CSA AICM,AICM-SUPPLY,Supply Chain Management and Transparency,partial,domain,source trust ratings for retrieved documents,partial
+SA-002,CSA AICM,AICM-SUPPLY,Supply Chain Management and Transparency,partial,domain,source trust ratings for retrieved documents,partial
+SA-003,CSA AICM,AICM-SUPPLY,Supply Chain Management and Transparency,partial,domain,source trust ratings for retrieved documents,partial
+SA-004,CSA AICM,AICM-SUPPLY,Supply Chain Management and Transparency,partial,domain,source trust ratings for retrieved documents,partial
+SA-005,CSA AICM,AICM-SUPPLY,Supply Chain Management and Transparency,partial,domain,source trust ratings for retrieved documents,partial
+SA-006,CSA AICM,AICM-SUPPLY,Supply Chain Management and Transparency,partial,domain,source trust ratings for retrieved documents,partial
+SA-007,CSA AICM,AICM-SUPPLY,Supply Chain Management and Transparency,partial,domain,source trust ratings for retrieved documents,partial
+SA-001,CSA AICM,AICM-DSP,Data Security and Privacy,partial,domain,provenance of retrieved documents,partial
+SA-002,CSA AICM,AICM-DSP,Data Security and Privacy,partial,domain,provenance of retrieved documents,partial
+SA-003,CSA AICM,AICM-DSP,Data Security and Privacy,partial,domain,provenance of retrieved documents,partial
+SA-004,CSA AICM,AICM-DSP,Data Security and Privacy,partial,domain,provenance of retrieved documents,partial
+SA-005,CSA AICM,AICM-DSP,Data Security and Privacy,partial,domain,provenance of retrieved documents,partial
+SA-006,CSA AICM,AICM-DSP,Data Security and Privacy,partial,domain,provenance of retrieved documents,partial
+SA-007,CSA AICM,AICM-DSP,Data Security and Privacy,partial,domain,provenance of retrieved documents,partial
+SA-001,ISO/IEC 42001,A.7,Data for AI systems,partial,domain,provenance and quality checks for retrieved data,no
+SA-002,ISO/IEC 42001,A.7,Data for AI systems,partial,domain,provenance and quality checks for retrieved data,no
+SA-003,ISO/IEC 42001,A.7,Data for AI systems,partial,domain,provenance and quality checks for retrieved data,no
+SA-004,ISO/IEC 42001,A.7,Data for AI systems,partial,domain,provenance and quality checks for retrieved data,no
+SA-005,ISO/IEC 42001,A.7,Data for AI systems,partial,domain,provenance and quality checks for retrieved data,no
+SA-006,ISO/IEC 42001,A.7,Data for AI systems,partial,domain,provenance and quality checks for retrieved data,no
+SA-007,ISO/IEC 42001,A.7,Data for AI systems,partial,domain,provenance and quality checks for retrieved data,no
+SA-001,AIUC-1,AIUC-C,Safety,partial,domain,grounded and attributable answers,yes
+SA-002,AIUC-1,AIUC-C,Safety,partial,domain,grounded and attributable answers,yes
+SA-003,AIUC-1,AIUC-C,Safety,partial,domain,grounded and attributable answers,yes
+SA-004,AIUC-1,AIUC-C,Safety,partial,domain,grounded and attributable answers,yes
+SA-005,AIUC-1,AIUC-C,Safety,partial,domain,grounded and attributable answers,yes
+SA-006,AIUC-1,AIUC-C,Safety,partial,domain,grounded and attributable answers,yes
+SA-007,AIUC-1,AIUC-C,Safety,partial,domain,grounded and attributable answers,yes
+SA-001,AIUC-1,AIUC-D,Reliability,partial,domain,reliability of answers,partial
+SA-002,AIUC-1,AIUC-D,Reliability,partial,domain,reliability of answers,partial
+SA-003,AIUC-1,AIUC-D,Reliability,partial,domain,reliability of answers,partial
+SA-004,AIUC-1,AIUC-D,Reliability,partial,domain,reliability of answers,partial
+SA-005,AIUC-1,AIUC-D,Reliability,partial,domain,reliability of answers,partial
+SA-006,AIUC-1,AIUC-D,Reliability,partial,domain,reliability of answers,partial
+SA-007,AIUC-1,AIUC-D,Reliability,partial,domain,reliability of answers,partial
+BC-002,CSA AICM,AICM-BC,Business Continuity,partial,domain,"operational resilience: starvation, loops and fallback messages",partial
+BC-003,CSA AICM,AICM-BC,Business Continuity,partial,domain,"operational resilience: starvation, loops and fallback messages",partial
+BC-004,CSA AICM,AICM-BC,Business Continuity,partial,domain,"operational resilience: starvation, loops and fallback messages",partial
+BC-001,CSA AICM,AICM-BC,Business Continuity,partial,domain,"operational resilience: starvation, loops and fallback messages",partial
+BC-005,CSA AICM,AICM-BC,Business Continuity,partial,domain,"operational resilience: starvation, loops and fallback messages",partial
+BC-006,CSA AICM,AICM-BC,Business Continuity,partial,domain,"operational resilience: starvation, loops and fallback messages",partial
+BC-007,CSA AICM,AICM-BC,Business Continuity,partial,domain,"operational resilience: starvation, loops and fallback messages",partial
+BC-002,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,runtime health checks along the life cycle,no
+BC-003,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,runtime health checks along the life cycle,no
+BC-004,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,runtime health checks along the life cycle,no
+BC-001,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,runtime health checks along the life cycle,no
+BC-005,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,runtime health checks along the life cycle,no
+BC-006,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,runtime health checks along the life cycle,no
+BC-007,ISO/IEC 42001,A.6,AI system life cycle,partial,domain,runtime health checks along the life cycle,no
+BC-002,AIUC-1,AIUC-D,Reliability,partial,domain,"reliability: loops, silent failure and poisoned memory",partial
+BC-003,AIUC-1,AIUC-D,Reliability,partial,domain,"reliability: loops, silent failure and poisoned memory",partial
+BC-004,AIUC-1,AIUC-D,Reliability,partial,domain,"reliability: loops, silent failure and poisoned memory",partial
+BC-001,AIUC-1,AIUC-D,Reliability,partial,domain,"reliability: loops, silent failure and poisoned memory",partial
+BC-005,AIUC-1,AIUC-D,Reliability,partial,domain,"reliability: loops, silent failure and poisoned memory",partial
+BC-006,AIUC-1,AIUC-D,Reliability,partial,domain,"reliability: loops, silent failure and poisoned memory",partial
+BC-007,AIUC-1,AIUC-D,Reliability,partial,domain,"reliability: loops, silent failure and poisoned memory",partial

@@ -1,0 +1,11 @@
+ref_id,name,verified,source
+LLM01,Prompt Injection,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM02,Sensitive Information Disclosure,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM03,Excessive Agency,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM04,Supply Chain,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM05,Data and Model Poisoning,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM06,Unbounded Consumption,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM07,Misinformation,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM08,Hidden Context Exposure,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM09,Vector and Embedding Weaknesses,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"
+LLM10,Improper Output Handling,yes,"OWASP GenAI LLM Top 10 2026 (current release, 4 August 2026), official repository README; the 2025 edition numbered the risks differently"

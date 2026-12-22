@@ -1,0 +1,7 @@
+ref_id,name,verified,source
+AIUC-A,Data and Privacy,yes,"AIUC-1 domain names as published by AIUC and described by CSA, Schellman and others; requirement counts differ between sources and the standard is revised quarterly, so only domains are used"
+AIUC-B,Security,yes,"AIUC-1 domain names as published by AIUC and described by CSA, Schellman and others; requirement counts differ between sources and the standard is revised quarterly, so only domains are used"
+AIUC-C,Safety,yes,"AIUC-1 domain names as published by AIUC and described by CSA, Schellman and others; requirement counts differ between sources and the standard is revised quarterly, so only domains are used"
+AIUC-D,Reliability,partial,"AIUC-1 domain names as published by AIUC and described by CSA, Schellman and others; requirement counts differ between sources and the standard is revised quarterly, so only domains are used"
+AIUC-E,Accountability,yes,"AIUC-1 domain names as published by AIUC and described by CSA, Schellman and others; requirement counts differ between sources and the standard is revised quarterly, so only domains are used"
+AIUC-F,Society,yes,"AIUC-1 domain names as published by AIUC and described by CSA, Schellman and others; requirement counts differ between sources and the standard is revised quarterly, so only domains are used"

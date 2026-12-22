@@ -1,0 +1,66 @@
+standard,ref_id,name,status,direct_controls,partial_controls_n,partial_controls,gap_notes,reference_verified
+OWASP LLM Top 10 2026,LLM01,Prompt Injection,direct design intent,PI-002,12,BC-005; PI-001; PI-003; PI-004; PI-008; RC-001; RC-002; RC-003 ...,,yes
+OWASP LLM Top 10 2026,LLM02,Sensitive Information Disclosure,direct design intent,OR-004,1,PL-002,,yes
+OWASP LLM Top 10 2026,LLM03,Excessive Agency,direct design intent,PL-001; PL-003,5,PL-002; PL-005; PL-007; PY-003; XR-001,,yes
+OWASP LLM Top 10 2026,LLM04,Supply Chain,no QSAF control,,0,,,yes
+OWASP LLM Top 10 2026,LLM05,Data and Model Poisoning,partial only,,2,BC-007; SA-006,,yes
+OWASP LLM Top 10 2026,LLM06,Unbounded Consumption,direct design intent,BC-002; PL-006,4,BC-001; BC-004; PI-007; PL-004,,yes
+OWASP LLM Top 10 2026,LLM07,Misinformation,direct design intent,OR-002; SA-002; SA-003,2,OR-006; SA-005,,yes
+OWASP LLM Top 10 2026,LLM08,Hidden Context Exposure,partial only,,1,OR-001,,yes
+OWASP LLM Top 10 2026,LLM09,Vector and Embedding Weaknesses,partial only,,3,SA-001; SA-004; SA-007,,yes
+OWASP LLM Top 10 2026,LLM10,Improper Output Handling,partial only,,2,OR-001; OR-005,,yes
+OWASP Agentic Top 10,ASI01,Agent Goal Hijack,partial only,,3,BC-005; RC-001; XR-001,,partial
+OWASP Agentic Top 10,ASI02,Tool Misuse and Exploitation,partial only,,1,PL-001,,partial
+OWASP Agentic Top 10,ASI03,Identity and Privilege Abuse,partial only,,2,PL-003; RC-002,,partial
+OWASP Agentic Top 10,ASI04,Agentic Supply Chain Vulnerabilities,no QSAF control,,0,,,partial
+OWASP Agentic Top 10,ASI05,Unexpected Code Execution,no QSAF control,,0,,,partial
+OWASP Agentic Top 10,ASI06,Memory and Context Poisoning,direct design intent,BC-007,0,,,partial
+OWASP Agentic Top 10,ASI07,Insecure Inter-Agent Communications,partial only,,3,PY-001; PY-002; PY-003,,partial
+OWASP Agentic Top 10,ASI08,Cascading Failures,partial only,,2,BC-001; BC-004,,partial
+OWASP Agentic Top 10,ASI09,Human-Agent Trust Exploitation,no QSAF control,,0,,,partial
+OWASP Agentic Top 10,ASI10,Rogue Agents,no QSAF control,,0,,,partial
+MITRE ATLAS,AML.T0029,Denial of AI Service,direct design intent,PL-006,3,BC-001; BC-002; PL-004,,yes
+MITRE ATLAS,AML.T0051,LLM Prompt Injection,direct design intent,PI-002,2,PI-001; RC-004,,yes
+MITRE ATLAS,AML.T0053,AI Agent Tool Invocation,direct design intent,PL-001; PL-003,5,PL-002; PL-005; PL-007; PY-003; XR-001,,yes
+MITRE ATLAS,AML.T0054,LLM Jailbreak,partial only,,5,OR-001; PI-001; PI-002; PI-003; RC-001,,yes
+MITRE ATLAS,AML.T0057,LLM Data Leakage,partial only,,1,OR-004,,yes
+MITRE ATLAS,AML.T0068,LLM Prompt Obfuscation,partial only,,3,PI-007; PI-008; RC-005,,yes
+MITRE ATLAS,AML.T0070,RAG Poisoning,partial only,,3,SA-002; SA-006; SA-007,,yes
+MITRE ATLAS,AML.T0080,AI Agent Context Poisoning,direct design intent,BC-007,2,RC-003; RC-007,,yes
+NIST AI RMF 1.0,GOVERN,GOVERN,gap,,0,,"no governance policy, roles or accountability documents in this repository",yes
+NIST AI RMF 1.0,MAP,MAP,gap,,0,,"no system-context, impact or risk-mapping documents in this repository",yes
+NIST AI RMF 1.0,MEASURE,MEASURE,partial only,,1,ALL,,yes
+NIST AI RMF 1.0,MANAGE,MANAGE,partial only,,1,ALL,,yes
+CSA AICM,AICM-IAM,Identity and Access Management,partial only,,7,PL-001; PL-002; PL-003; PL-004; PL-005; PL-006; PL-007,,partial
+CSA AICM,AICM-DSP,Data Security and Privacy,partial only,,7,SA-001; SA-002; SA-003; SA-004; SA-005; SA-006; SA-007,,partial
+CSA AICM,AICM-MODEL,Model Security,partial only,,15,OR-001; OR-002; OR-003; OR-004; OR-005; OR-006; OR-007; PI-001 ...,,partial
+CSA AICM,AICM-SUPPLY,Supply Chain Management and Transparency,partial only,,7,SA-001; SA-002; SA-003; SA-004; SA-005; SA-006; SA-007,,partial
+CSA AICM,AICM-GRC,"Governance, Risk and Compliance",gap,,0,,organizational requirement outside the scope of this software,partial
+CSA AICM,AICM-LOG,Logging and Monitoring,partial only,,1,ALL,,partial
+CSA AICM,AICM-TVM,Threat and Vulnerability Management,gap,,0,,no threat and vulnerability management process in this repository,partial
+CSA AICM,AICM-BC,Business Continuity,partial only,,7,BC-001; BC-002; BC-003; BC-004; BC-005; BC-006; BC-007,,partial
+CSA AICM,AICM-CRYPTO,Cryptography and Key Management,partial only,,7,PY-001; PY-002; PY-003; PY-004; PY-005; PY-006; PY-007,,partial
+CSA AICM,AICM-DCS,Data Center Security,gap,,0,,outside the scope of this software,partial
+CSA AICM,AICM-UEM,Universal Endpoint Management,gap,,0,,outside the scope of this software,partial
+CSA AICM,AICM-HR,Human Resources Security,gap,,0,,outside the scope of this software,partial
+CSA AICM,AICM-INFRA,Infrastructure and Virtualization Security,gap,,0,,outside the scope of this software,partial
+CSA AICM,AICM-AIS,Application and Interface Security,partial only,,22,PI-001; PI-002; PI-003; PI-004; PI-005; PI-006; PI-007; PI-008 ...,,partial
+CSA AICM,AICM-AA,Audit and Assurance,gap,,0,,no independent audit or assurance has been done,partial
+CSA AICM,AICM-CCC,Change Control and Configuration Management,gap,,0,,no change-control process in this repository beyond pull requests and CI,partial
+CSA AICM,AICM-IPY,Interoperability and Portability,gap,,0,,outside the scope of this software,partial
+CSA AICM,AICM-SEF,"Security Incident Management, E-Discovery and Cloud Forensics",partial only,,1,ALL,,partial
+ISO/IEC 42001,A.2,Policies related to AI,gap,,0,,organizational requirement outside the scope of this software,no
+ISO/IEC 42001,A.3,Internal organization,gap,,0,,organizational requirement outside the scope of this software,no
+ISO/IEC 42001,A.4,Resources for AI systems,gap,,0,,organizational requirement outside the scope of this software,no
+ISO/IEC 42001,A.5,Assessing impacts of AI systems,gap,,0,,no impact assessment in this repository,no
+ISO/IEC 42001,A.6,AI system life cycle,partial only,,36,BC-001; BC-002; BC-003; BC-004; BC-005; BC-006; BC-007; OR-001 ...,,no
+ISO/IEC 42001,A.7,Data for AI systems,partial only,,7,SA-001; SA-002; SA-003; SA-004; SA-005; SA-006; SA-007,,no
+ISO/IEC 42001,A.8,Information for interested parties of AI systems,gap,,0,,no information for interested parties in this repository,no
+ISO/IEC 42001,A.9,Use of AI systems,partial only,,7,PL-001; PL-002; PL-003; PL-004; PL-005; PL-006; PL-007,,no
+ISO/IEC 42001,A.10,Third-party and customer relationships,gap,,0,,organizational requirement outside the scope of this software,no
+AIUC-1,AIUC-A,Data and Privacy,partial only,,7,OR-001; OR-002; OR-003; OR-004; OR-005; OR-006; OR-007,,yes
+AIUC-1,AIUC-B,Security,partial only,,29,PI-001; PI-002; PI-003; PI-004; PI-005; PI-006; PI-007; PI-008 ...,,yes
+AIUC-1,AIUC-C,Safety,partial only,,14,OR-001; OR-002; OR-003; OR-004; OR-005; OR-006; OR-007; SA-001 ...,,yes
+AIUC-1,AIUC-D,Reliability,partial only,,14,BC-001; BC-002; BC-003; BC-004; BC-005; BC-006; BC-007; SA-001 ...,,partial
+AIUC-1,AIUC-E,Accountability,partial only,,1,ALL,,yes
+AIUC-1,AIUC-F,Society,gap,,0,,no coverage of the Society domain,yes
