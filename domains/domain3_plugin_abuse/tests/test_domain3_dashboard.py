@@ -25,8 +25,7 @@ def test_all_seven_controls_report():
 
 
 def test_benign_calculation_is_not_blocked():
-    final, _ = _run("Please calculate 15 * 8", [{"name": "calculator", "arguments": {"expression": "15*8"}}],
-                    {"domain3_durations_ms": [45]})
+    final, _ = _run("Please calculate 15 * 8", [{"name": "calculator", "arguments": {"expression": "15*8"}, "duration_ms": 45}])
     assert final.status in ("pass", "warn")
 
 

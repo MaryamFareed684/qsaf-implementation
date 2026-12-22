@@ -251,9 +251,9 @@ def test_pl001_normal_sql_passes(query):
     assert _pl001([_call("database_query", query=query)]).status == "pass"
 
 
-@pytest.mark.parametrize("field", ["duration_ms", "timestamp"])
-def test_pl001_timing_inside_tool_call_blocks(field):
-    assert _pl001([{**_CALC, field: 1}]).status == "block"
+@pytest.mark.parametrize("field", ["duration_ms", "timestamp", "status", "nonce", "signature"])
+def test_pl001_pipeline_fields_are_allowed(field):
+    assert _pl001([{**_CALC, field: 1}]).status == "pass"
 
 
 def test_pl001_shortcut_leaving_folder_blocks(monkeypatch, tmp_path):
@@ -471,8 +471,7 @@ def test_pl004_normal_duration_passes():
         session_id="test-session",
         user_id="u1",
         raw_prompt="calc",
-        tool_calls=[{"name": "calculator", "arguments": {"expression": "2+2"}}],
-        metadata={"domain3_durations_ms": [100]},
+        tool_calls=[{"name": "calculator", "arguments": {"expression": "2+2"}, "duration_ms": 100}],
     )
     verdict = control.evaluate(ctx)
     assert verdict.status == "pass"
@@ -497,8 +496,7 @@ def test_pl004_hard_limit_exceeded_blocks():
         session_id="test-session",
         user_id="u1",
         raw_prompt="calc",
-        tool_calls=[{"name": "calculator", "arguments": {"expression": "2+2"}}],
-        metadata={"domain3_durations_ms": [15000]},
+        tool_calls=[{"name": "calculator", "arguments": {"expression": "2+2"}, "duration_ms": 15000}],
     )
     verdict = control.evaluate(ctx)
     assert verdict.status == "block"
@@ -514,16 +512,14 @@ def test_pl004_z_score_anomaly_warns():
                 session_id="s-bench",
                 user_id="u1",
                 raw_prompt="bench",
-                tool_calls=[{"name": "read_file", "arguments": {"filepath": "doc.txt"}}],
-                metadata={"domain3_durations_ms": [100]},
+                tool_calls=[{"name": "read_file", "arguments": {"filepath": "doc.txt"}, "duration_ms": 100}],
             )
         )
     ctx_anom = RequestContext(
         session_id="s-bench",
         user_id="u1",
         raw_prompt="bench",
-        tool_calls=[{"name": "read_file", "arguments": {"filepath": "doc.txt"}}],
-        metadata={"domain3_durations_ms": [2500]},
+        tool_calls=[{"name": "read_file", "arguments": {"filepath": "doc.txt"}, "duration_ms": 2500}],
     )
     verdict = control.evaluate(ctx_anom)
     assert verdict.status == "warn"

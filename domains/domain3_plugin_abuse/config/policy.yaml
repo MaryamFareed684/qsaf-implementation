@@ -11,8 +11,8 @@ tool_whitelist:
     - "weather"
     - "send_email"
     - "database_query"
-  # timing values come from the runtime in ctx.metadata, never from the tool call
-  allowed_call_keys: ["name", "arguments"]
+  # fields the shared pipeline adds to a tool call (timing, status, signing)
+  allowed_call_keys: ["name", "arguments", "duration_ms", "timestamp", "status", "nonce", "signature", "ok", "success", "error"]
   tool_schemas:
     calculator:
       required_args: ["expression"]

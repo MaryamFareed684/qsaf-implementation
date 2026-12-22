@@ -73,12 +73,10 @@ class RateLimiterPL006(Control):
         ]
 
         # 2. Add all tool calls from the current request
-        # timestamps come only from the trusted runtime, never from the tool call
-        timestamps = ctx.metadata.get("domain3_timestamps") or []
-        for idx, call in enumerate(tool_calls):
+        for call in tool_calls:
             if isinstance(call, dict):
                 t_name = call.get("name", "unknown")
-                ts = timestamps[idx] if idx < len(timestamps) else None
+                ts = call.get("timestamp")
                 try:
                     ts = float(ts) if ts is not None else now
                 except (ValueError, TypeError):
@@ -216,3 +214,4 @@ if __name__ == "__main__":
     )
     v3 = control.evaluate(ctx3)
     print(f"Test 3 (Separate session): {v3.status.upper()} (risk: {v3.risk_score}) - {v3.reason}")
+

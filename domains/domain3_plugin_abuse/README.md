@@ -97,7 +97,7 @@ Checks every tool call before it may run.
 - `calculator` accepts complete arithmetic of a safe size only.
 - `read_file` opens only approved files and folders, after following shortcuts (symlinks).
 - `database_query` accepts a single `SELECT` using only `allowed_sql_functions`.
-- Timing values are not accepted inside a tool call. The runtime passes them in `ctx.metadata` as `domain3_durations_ms` (PL-004) and `domain3_timestamps` (PL-006), one entry per call.
+- A tool call may carry the pipeline fields in `allowed_call_keys` (timing, status, signing). Any other field is blocked.
 - `pass` when every call is valid; otherwise `block`, including a malformed call or broken policy.
 - Evidence holds names and positions, never argument values.
 
