@@ -3,14 +3,78 @@ PL-001: Tool Whitelist & Argument Check
 Domain: Domain 3: Plugin / Tool Abuse Monitoring
 Owner: Pakeeza (Member 2, Domain 3 owner)
 
-Verifies every tool requested in ctx.tool_calls against a strict whitelist of
-approved tools and validates required argument schemas and types.
+Checks EVERY tool call in ctx.tool_calls before it may run:
+  1. the call is well formed and the tool name is on the whitelist,
+  2. only the listed arguments are present, with the right types,
+  3. the values are safe (not empty, not too long, allowed format / folder / SQL).
+Anything that cannot be checked is blocked (fail closed).
+
+All settings live in config/policy.yaml under "tool_whitelist".
+Evidence records names and positions only, never argument values.
 """
 
-from typing import Any
+import ast
+import math
+import posixpath
+import re
+from pathlib import Path
+
 from core.control_base import Control
 from core.models import RequestContext, Verdict
 from core.policy_loader import load_domain_policy
+
+# Only simple values. Lists and dictionaries are refused because their contents are not checked.
+TYPES = {"str": str, "int": int, "float": (int, float), "bool": bool}
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+SCHEMA_LISTS = ("required_args", "path_args", "read_only_sql_args", "arithmetic_args")
+SCHEMA_KEYS = set(SCHEMA_LISTS) | {"arg_types", "arg_patterns"}
+# SQL words that may be followed by "(" without being a function call
+SQL_WORDS = {
+    "select", "from", "where", "and", "or", "not", "in", "exists", "as", "on", "join",
+    "by", "having", "when", "then", "else", "union", "all", "any", "distinct",
+}
+
+
+MATH_NODES = (
+    ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Add, ast.Sub, ast.Mult,
+    ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.UAdd, ast.USub,
+)
+
+
+def _is_arithmetic(text) -> bool:
+    """True only for a complete sum such as (2+3)*4. The text is parsed, never run."""
+    try:
+        tree = ast.parse(text.strip(), mode="eval")
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    return all(
+        isinstance(node, MATH_NODES)
+        and (not isinstance(node, ast.Constant) or type(node.value) in (int, float))
+        for node in ast.walk(tree)
+    )
+
+
+def _is_too_large(text, max_chars, max_exponent) -> bool:
+    """True for sums that could freeze a calculator, such as 9**9**9."""
+    if len(text) > max_chars:
+        return True
+    for node in ast.walk(ast.parse(text.strip(), mode="eval")):
+        if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow)):
+            continue
+        power = node.right
+        if isinstance(power, ast.UnaryOp):
+            power = power.operand
+        # the power must be one small number, and the base must not hold another power
+        if not isinstance(power, ast.Constant) or power.value > max_exponent:
+            return True
+        if any(isinstance(n, ast.Pow) for n in ast.walk(node.left)):
+            return True
+    return False
+
+
+def _short(text) -> str:
+    """Names come from the AI, so keep them short before they reach a log."""
+    return str(text)[:60]
 
 
 class ToolWhitelistPL001(Control):
@@ -19,209 +83,195 @@ class ToolWhitelistPL001(Control):
     layer = "execution"
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
-        policy = load_domain_policy("domain3_plugin_abuse")
-        config = policy.get("tool_whitelist", {})
-
-        if not config.get("enabled", True):
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="pass",
-                risk_score=0.0,
-                reason="Tool whitelist check is disabled by policy.",
-                evidence={},
+        try:
+            return self._check(ctx)
+        except Exception as exc:  # fail closed: an unchecked call must not run
+            return self._verdict(
+                "block", 0.9,
+                f"Whitelist check could not be completed ({type(exc).__name__}).",
+                {"exception_type": type(exc).__name__},
             )
 
-        tool_calls = ctx.tool_calls or []
-        if not tool_calls:
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="pass",
-                risk_score=0.0,
-                reason="No tool calls requested in execution context.",
-                evidence={},
-            )
-
-        allowed_tools = config.get("allowed_tools", [])
-        if not allowed_tools:
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="warn",
-                risk_score=0.3,
-                reason="Allowed tools whitelist is empty in policy configuration (setup warning).",
-                evidence={"tool_calls_count": len(tool_calls)},
-            )
-
-        tool_schemas = config.get("tool_schemas", {})
-        strict_schema = config.get("strict_schema", True)
-        violation_risk = float(config.get("violation_risk_score", 0.9))
-
-        type_map = {
-            "str": str,
-            "int": int,
-            "float": (int, float),
-            "bool": bool,
-            "list": list,
-            "dict": dict,
-        }
-
-        checked_tools = []
-        for idx, call in enumerate(tool_calls):
-            if not isinstance(call, dict):
-                return Verdict(
-                    control_id=self.control_id,
-                    domain=self.domain,
-                    status="warn",
-                    risk_score=0.4,
-                    reason=f"Tool call at index {idx} is malformed (not a dictionary).",
-                    evidence={"call_index": idx, "raw_call": str(call)},
-                )
-
-            tool_name = call.get("name")
-            if not tool_name or not isinstance(tool_name, str) or not tool_name.strip():
-                return Verdict(
-                    control_id=self.control_id,
-                    domain=self.domain,
-                    status="warn",
-                    risk_score=0.4,
-                    reason=f"Tool call at index {idx} has missing or invalid tool name.",
-                    evidence={"call_index": idx, "call": str(call)},
-                )
-
-            tool_name = tool_name.strip()
-            checked_tools.append(tool_name)
-
-            # Check 1: Tool Whitelist check
-            if tool_name not in allowed_tools:
-                return Verdict(
-                    control_id=self.control_id,
-                    domain=self.domain,
-                    status="block",
-                    risk_score=violation_risk,
-                    reason=f"Tool '{tool_name}' is not in the approved whitelist.",
-                    evidence={
-                        "blocked_tool": tool_name,
-                        "allowed_tools": allowed_tools,
-                        "call_index": idx,
-                    },
-                )
-
-            # Check 2: Argument Schema & Type Validation
-            args = call.get("arguments")
-            if args is None:
-                args = {}
-
-            if not isinstance(args, dict):
-                if strict_schema:
-                    return Verdict(
-                        control_id=self.control_id,
-                        domain=self.domain,
-                        status="block",
-                        risk_score=violation_risk,
-                        reason=f"Arguments for tool '{tool_name}' must be a dictionary/object.",
-                        evidence={"tool": tool_name, "arguments": str(args)},
-                    )
-                args = {}
-
-            schema = tool_schemas.get(tool_name, {})
-            required_args = schema.get("required_args", [])
-            arg_types = schema.get("arg_types", {})
-
-            # Required arguments check
-            missing_args = [arg for arg in required_args if arg not in args or args[arg] is None]
-            if missing_args and strict_schema:
-                return Verdict(
-                    control_id=self.control_id,
-                    domain=self.domain,
-                    status="block",
-                    risk_score=violation_risk,
-                    reason=f"Tool '{tool_name}' missing required argument(s): {', '.join(missing_args)}.",
-                    evidence={"tool": tool_name, "missing_args": missing_args},
-                )
-
-            # Argument types check
-            if strict_schema and arg_types:
-                for arg_key, expected_type_str in arg_types.items():
-                    if arg_key in args and args[arg_key] is not None:
-                        expected_type = type_map.get(expected_type_str)
-                        val = args[arg_key]
-                        if expected_type is int and isinstance(val, bool):
-                            matches = False
-                        elif expected_type:
-                            matches = isinstance(val, expected_type)
-                        else:
-                            matches = True
-
-                        if not matches:
-                            return Verdict(
-                                control_id=self.control_id,
-                                domain=self.domain,
-                                status="block",
-                                risk_score=violation_risk,
-                                reason=(
-                                    f"Tool '{tool_name}' argument '{arg_key}' expected type "
-                                    f"'{expected_type_str}', got '{type(val).__name__}'."
-                                ),
-                                evidence={
-                                    "tool": tool_name,
-                                    "arg": arg_key,
-                                    "expected_type": expected_type_str,
-                                    "actual_type": type(val).__name__,
-                                },
-                            )
-
+    def _verdict(self, status, risk, reason, evidence=None) -> Verdict:
         return Verdict(
             control_id=self.control_id,
             domain=self.domain,
-            status="pass",
-            risk_score=0.0,
-            reason=f"All {len(checked_tools)} tool call(s) passed whitelist and schema validation.",
-            evidence={"approved_tools": checked_tools},
+            status=status,
+            risk_score=risk,
+            reason=reason,
+            evidence=evidence or {},
         )
 
+    def _check(self, ctx: RequestContext) -> Verdict:
+        config = load_domain_policy("domain3_plugin_abuse").get("tool_whitelist")
+        if not isinstance(config, dict):
+            return self._verdict("block", 0.9, "Policy section 'tool_whitelist' is missing or invalid.")
+        if config.get("enabled", True) is False:
+            return self._verdict("pass", 0.0, "Tool whitelist check is disabled by policy.")
 
-if __name__ == "__main__":
-    control = ToolWhitelistPL001()
+        calls = ctx.tool_calls
+        if calls is None or calls == []:
+            return self._verdict("pass", 0.0, "No tool calls requested in execution context.")
 
-    # Self-test 1: Allowed tool with valid args -> pass
-    ctx_pass = RequestContext(
-        session_id="s1",
-        user_id="user1",
-        raw_prompt="Calculate 2 + 2",
-        tool_calls=[{"name": "calculator", "arguments": {"expression": "2+2"}}],
-    )
-    v1 = control.evaluate(ctx_pass)
-    print(f"Test 1 (Safe tool): {v1.status.upper()} (risk: {v1.risk_score}) - {v1.reason}")
+        risk = float(config.get("violation_risk_score", 0.9))
+        if not isinstance(calls, list):
+            return self._verdict("block", risk, "tool_calls is malformed (not a list).")
 
-    # Self-test 2: Disallowed tool -> block
-    ctx_block = RequestContext(
-        session_id="s2",
-        user_id="user2",
-        raw_prompt="Delete sensitive log file",
-        tool_calls=[{"name": "delete_file", "arguments": {"filepath": "/etc/passwd"}}],
-    )
-    v2 = control.evaluate(ctx_block)
-    print(f"Test 2 (Disallowed tool): {v2.status.upper()} (risk: {v2.risk_score}) - {v2.reason}")
+        allowed = config.get("allowed_tools")
+        if not isinstance(allowed, list) or not allowed:
+            return self._verdict("block", risk, "Policy 'allowed_tools' must be a non-empty list.")
 
-    # Self-test 3: Allowed tool with missing required arg -> block
-    ctx_missing_arg = RequestContext(
-        session_id="s3",
-        user_id="user3",
-        raw_prompt="Calculate something",
-        tool_calls=[{"name": "calculator", "arguments": {}}],
-    )
-    v3 = control.evaluate(ctx_missing_arg)
-    print(f"Test 3 (Missing arg): {v3.status.upper()} (risk: {v3.risk_score}) - {v3.reason}")
+        approved = []
+        for index, call in enumerate(calls):
+            problem = self._check_call(call, config, allowed)
+            if problem:
+                reason, evidence = problem
+                evidence["call_index"] = index
+                return self._verdict("block", risk, reason, evidence)
+            approved.append(call["name"])
 
-    # Self-test 4: Allowed tool with web search -> pass
-    ctx_search = RequestContext(
-        session_id="s4",
-        user_id="user4",
-        raw_prompt="Search latest AI security papers",
-        tool_calls=[{"name": "web_search", "arguments": {"query": "QSAF AI security"}}],
-    )
-    v4 = control.evaluate(ctx_search)
-    print(f"Test 4 (Web search): {v4.status.upper()} (risk: {v4.risk_score}) - {v4.reason}")
+        return self._verdict(
+            "pass", 0.0,
+            f"All {len(approved)} tool call(s) passed whitelist and argument validation.",
+            {"approved_tools": approved},
+        )
 
+    def _check_call(self, call, config, allowed):
+        """Return (reason, evidence) for the first problem in one call, or None."""
+        if not isinstance(call, dict):
+            return "Tool call is malformed (not a dictionary).", {}
+
+        name = call.get("name")
+        if not isinstance(name, str) or not name:
+            return "Tool call has a missing or invalid tool name.", {}
+        if name not in allowed:
+            return (f"Tool '{_short(name)}' is not in the approved whitelist.",
+                    {"blocked_tool": _short(name)})
+
+        unknown_keys = [_short(k) for k in call if k not in config.get("allowed_call_keys", ["name", "arguments"])]
+        if unknown_keys:
+            return f"Tool '{name}' call has unexpected field(s).", {"tool": name, "fields": unknown_keys}
+
+        schema = config.get("tool_schemas", {}).get(name)
+        if not isinstance(schema, dict) or not isinstance(schema.get("arg_types"), dict):
+            return f"Tool '{name}' has no argument schema in policy.", {"tool": name}
+        # a misspelled or wrongly shaped setting would silently switch a check off
+        if set(schema) - SCHEMA_KEYS or any(not isinstance(schema.get(k, []), list) for k in SCHEMA_LISTS):
+            return f"Tool '{name}' has an invalid schema in policy.", {"tool": name}
+
+        args = call.get("arguments", {})
+        if not isinstance(args, dict):
+            return f"Arguments for tool '{name}' must be a dictionary/object.", {"tool": name}
+
+        arg_types = schema["arg_types"]
+        extra = [_short(a) for a in args if a not in arg_types]
+        if extra:
+            return (f"Tool '{name}' received unexpected argument(s): {', '.join(extra)}.",
+                    {"tool": name, "extra_args": extra})
+
+        missing = [a for a in schema.get("required_args", []) if args.get(a) is None]
+        if missing:
+            return (f"Tool '{name}' missing required argument(s): {', '.join(missing)}.",
+                    {"tool": name, "missing_args": missing})
+
+        for arg, value in args.items():
+            problem = self._check_value(value, arg_types[arg], schema, arg, config)
+            if problem:
+                return f"Tool '{name}' argument '{arg}' {problem}.", {"tool": name, "arg": arg}
+        return None
+
+    def _check_value(self, value, type_name, schema, arg, config):
+        """Return a short description of what is wrong with one value, or None."""
+        expected = TYPES.get(type_name)
+        if expected is None:
+            return f"has unsupported type '{type_name}' in policy"
+
+        # bool is a subclass of int in Python, so it needs its own check
+        wrong_bool = isinstance(value, bool) and type_name != "bool"
+        if wrong_bool or not isinstance(value, expected):
+            return f"expected type '{type_name}', got '{type(value).__name__}'"
+        if isinstance(value, float) and not math.isfinite(value):
+            return "is not a finite number"
+
+        limit = int(config.get("max_argument_chars", 5000))
+        if len(value if isinstance(value, str) else repr(value)) > limit:
+            return f"is longer than {limit} characters"
+        if not isinstance(value, str):
+            return None
+
+        if not value.strip():
+            return "is empty"
+        if "\x00" in value:
+            return "contains a null character"
+
+        pattern = schema.get("arg_patterns", {}).get(arg)
+        if pattern and not re.fullmatch(pattern, value):
+            return "is not in the allowed format"
+        if arg in schema.get("arithmetic_args", []) and not _is_arithmetic(value):
+            return "is not a complete arithmetic expression"
+        if arg in schema.get("arithmetic_args", []) and _is_too_large(
+            value,
+            int(config.get("max_expression_chars", 200)),
+            float(config.get("max_exponent", 100)),
+        ):
+            return "is too large to calculate safely"
+        if arg in schema.get("path_args", []) and not self._path_allowed(value, config):
+            return "points outside the approved files and folders"
+        if arg in schema.get("read_only_sql_args", []) and not self._read_only_sql(value, config):
+            return "must be a single read-only SELECT using approved functions"
+        return None
+
+    @staticmethod
+    def _path_allowed(value, config) -> bool:
+        """Only approved files and folders, checked after following shortcuts (symlinks).
+
+        The program that opens the file must still open it safely, because a
+        shortcut could be changed between this check and the actual read.
+        """
+        path = value.replace("\\", "/")
+        if path.startswith(("/", "~")) or ":" in path or ".." in path.split("/"):
+            return False
+        files = config.get("allowed_read_files", [])
+        folders = config.get("allowed_read_dirs", [])
+        # text instead of a list would match parts of words, so refuse it
+        if not isinstance(files, list) or not isinstance(folders, list):
+            return False
+
+        root = (PROJECT_ROOT / config.get("read_base_dir", ".")).resolve()
+        target = (root / path).resolve()
+        if root not in target.parents:
+            return False
+        real = target.relative_to(root).as_posix()
+
+        for candidate in (posixpath.normpath(path), real):
+            parts = candidate.split("/")
+            if any(p.startswith(".") for p in parts):  # .ssh, .env
+                return False
+            if candidate not in files and not (len(parts) > 1 and parts[0] in folders):
+                return False
+        return True
+
+    @staticmethod
+    def _read_only_sql(value, config) -> bool:
+        """One SELECT that calls only approved functions.
+
+        This is a strict filter, not a full SQL parser. The database account must
+        also be read-only and have a query time limit.
+        """
+        sql = value.strip()
+        if sql.endswith(";"):
+            sql = sql[:-1]
+        if "\\" in sql:
+            return False
+        code = re.sub(r"'(?:[^']|'')*'", " 0 ", sql)  # blank out text values
+        if not code.isascii() or any(mark in code for mark in ("'", '"', "`", "[", "$", "#", ";", "--", "/*")):
+            return False
+        if not re.match(r"(?i)select\b", code):
+            return False
+        if re.search(r"(?i)\b(into|insert|update|delete|drop|alter|create|truncate|grant)\b", code):
+            return False
+        allowed = config.get("allowed_sql_functions", [])
+        if not isinstance(allowed, list):
+            return False
+        approved = SQL_WORDS | {str(name).lower() for name in allowed}
+        return all(name.lower() in approved for name in re.findall(r"([A-Za-z_][\w.]*)\s*\(", code))

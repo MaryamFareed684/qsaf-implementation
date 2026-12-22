@@ -3,7 +3,9 @@ PL-004: Tool Execution Anomaly Detector
 Domain: Domain 3: Plugin / Tool Abuse Monitoring
 Owner: Pakeeza (Member 2, Domain 3 owner)
 
-Monitors the execution duration (duration_ms) of tool calls. Flags tool runs
+Monitors the execution duration of tool calls. The trusted runtime puts the
+durations in ctx.metadata["domain3_durations_ms"], one entry per tool call.
+Values written inside a tool call are ignored. Flags tool runs
 that take unusually long based on historical z-score anomaly analysis or
 configured maximum expected latency, and blocks execution if hard safety
 limits are exceeded.
@@ -63,13 +65,14 @@ class ToolAnomalyPL004(Control):
         z_score_risk = float(config.get("z_score_risk_score", 0.65))
         expected_max_risk = float(config.get("expected_max_risk_score", 0.5))
 
+        durations = ctx.metadata.get("domain3_durations_ms") or []
         checked_calls = []
         for idx, call in enumerate(tool_calls):
             if not isinstance(call, dict):
                 continue
 
             tool_name = call.get("name", "unknown")
-            duration_ms = call.get("duration_ms")
+            duration_ms = durations[idx] if idx < len(durations) else None
 
             # If duration is missing, we cannot judge timing anomaly (safe pass per QSAF design)
             if duration_ms is None:
@@ -174,7 +177,8 @@ if __name__ == "__main__":
         session_id="s1",
         user_id="u1",
         raw_prompt="Calculate 2+2",
-        tool_calls=[{"name": "calculator", "arguments": {"expression": "2+2"}, "duration_ms": 120}],
+        tool_calls=[{"name": "calculator", "arguments": {"expression": "2+2"}}],
+        metadata={"domain3_durations_ms": [120]},
     )
     v1 = control.evaluate(ctx1)
     print(f"Test 1 (Normal duration): {v1.status.upper()} (risk: {v1.risk_score}) - {v1.reason}")
@@ -194,7 +198,8 @@ if __name__ == "__main__":
         session_id="s3",
         user_id="u3",
         raw_prompt="Calculate something huge",
-        tool_calls=[{"name": "calculator", "arguments": {"expression": "2**1000"}, "duration_ms": 15000}],
+        tool_calls=[{"name": "calculator", "arguments": {"expression": "2**1000"}}],
+        metadata={"domain3_durations_ms": [15000]},
     )
     v3 = control.evaluate(ctx3)
     print(f"Test 3 (Exceeds hard limit): {v3.status.upper()} (risk: {v3.risk_score}) - {v3.reason}")
@@ -207,15 +212,16 @@ if __name__ == "__main__":
                 session_id="s4",
                 user_id="u4",
                 raw_prompt="test",
-                tool_calls=[{"name": "read_file", "arguments": {"filepath": "doc.txt"}, "duration_ms": 100}],
+                tool_calls=[{"name": "read_file", "arguments": {"filepath": "doc.txt"}}],
+                metadata={"domain3_durations_ms": [100]},
             )
         )
     ctx_outlier = RequestContext(
         session_id="s4",
         user_id="u4",
         raw_prompt="test",
-        tool_calls=[{"name": "read_file", "arguments": {"filepath": "doc.txt"}, "duration_ms": 2500}],
+        tool_calls=[{"name": "read_file", "arguments": {"filepath": "doc.txt"}}],
+        metadata={"domain3_durations_ms": [2500]},
     )
     v4 = control.evaluate(ctx_outlier)
     print(f"Test 4 (Statistical anomaly): {v4.status.upper()} (risk: {v4.risk_score}) - {v4.reason}")
-

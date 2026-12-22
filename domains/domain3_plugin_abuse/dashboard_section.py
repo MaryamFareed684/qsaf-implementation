@@ -7,6 +7,7 @@ controls then evaluate that tool call.
 """
 
 import html
+import json
 import re
 import time
 
@@ -40,8 +41,38 @@ MATH = re.compile(r"[\d.\s+\-*/()x]{3,}")
 PATH = re.compile(r"[\w./~\\-]*[/\\.][\w./\\-]+")
 
 
+def _expression(text):
+    """Pull the sum out of a message, for example "2 × 3" becomes "2 * 3"."""
+    clean = text.replace("×", "*").replace("÷", "/")
+    clean = re.sub(r"(?<=\d)\s*x\s*(?=\d)", " * ", clean)
+    sums = [m.strip(" .") for m in MATH.findall(clean) if re.search(r"\d", m)]
+    # prefer a match that has an operator, so "2 * 3" wins over a lone number
+    with_operator = [m for m in sums if re.search(r"[+\-*/]", m)]
+    return (with_operator or sums or [text])[0]
+
+
+def _typed_arguments(text):
+    """For testing: a JSON object typed in the message, such as {"expression": "("}."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        value = json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def plan_tool(text):
     """Simple keyword router used as a stand-in for an AI model."""
+    typed = _typed_arguments(text)
+    if typed is not None:
+        named = re.search(
+            r"\b(calculator|web_search|read_file|weather|send_email|database_query|delete_file)\b",
+            text.lower(),
+        )
+        if named:
+            return named.group(1), typed
     t = text.lower()
     path = (PATH.findall(text) or ["notes.txt"])[0]
     rules = [
@@ -58,8 +89,8 @@ def plan_tool(text):
         ("read_file", r"(read|open|show|cat).*(file|\.txt|\.csv|passwd)", {"filepath": path}),
         ("web_search", r"(search|google|look up|find out)", {"query": text}),
         ("weather", r"weather", {"city": "Peshawar"}),
-        ("calculator", r"(calculate|compute|what is|what's|\d\s*[\+\-\*/x]\s*\d)", {
-            "expression": (MATH.findall(text) or [text])[0].strip().replace("x", "*")
+        ("calculator", r"(calculat|multiply|divide|compute|what is|what's|\d\s*[\+\-\*/x×÷]\s*\d)", {
+            "expression": _expression(text)
         }),
     ]
     for tool, pattern, arguments in rules:
