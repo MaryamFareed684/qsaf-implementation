@@ -52,6 +52,14 @@ and the team to review.
   audit-log evidence.
 - XR-001 and the alert routing are project additions.
 
+## References with no QSAF control
+
+The gap register marks a reference as "no QSAF control" when the mapping has no row for it. That can mean the area is out
+of scope or that the mapping misses something, so every entry needs the team's review. At the time of writing these
+are OWASP LLM04 Supply Chain, and from the OWASP Agentic list ASI04 (supply chain) and ASI09 (human-agent trust
+exploitation). QSAF has no control for dependency, model or tool provenance and none for trust exploitation of human
+reviewers. ASI05 and ASI10 first showed up here, were checked against the controls and now have partial rows.
+
 ## Limits
 
 - The Control Book text is not copied into the repository. Only IDs, short names and the type labels are used.
