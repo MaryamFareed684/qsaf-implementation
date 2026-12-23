@@ -75,7 +75,7 @@ DOMAIN_EVALUATION = {
     "domain2_role_context": "dev set (47 items) and fresh set (20 items); small, written by the control author",
     "domain3_plugin_abuse": "49 domain tests and 10 demo scenarios; stronger evaluation requested by the supervisor, not done yet",
     "domain4_output_risk": "domain tests and demo scenarios; stronger evaluation requested by the supervisor, not done yet",
-    "domain6_payload_integrity": "unit tests and demo scenarios; no separate evaluation set; no README yet",
+    "domain6_payload_integrity": "unit tests and 16 standalone scenarios (tests/payloads.csv); no separate dev or fresh evaluation set",
     "domain7_source_attribution_rag": "dev set (60 examples) and fresh set (52 examples); small, one author; real-LLM check still open",
     "domain10_cognitive_resilience": "dev set and a frozen fresh set (21 scenarios, run once); hand-written; BC-001 has no fresh-set result",
 }

@@ -65,7 +65,7 @@ reviewers. ASI05 and ASI10 first showed up here, were checked against the contro
 - The Control Book text is not copied into the repository. Only IDs, short names and the type labels are used.
 - The evaluation basis is stated per domain: small hand-written sets by the people who built the controls. There is
   no per-control measurement yet; the per-control evidence package and tracker are still to do.
-- Domain 6 has no README yet. Domains 5 and 9 are not started and Domain 8 is frozen, so they are not in the
+- Domains 5 and 9 are not started and Domain 8 is frozen, so they are not in the
   register.
 - The references above were checked in one session (December 2026) and the standards change; recheck before
   quoting.
