@@ -17,8 +17,8 @@ keeps a tamper-evident record of every exchange.
 
 | ID | Class | Layer | What it checks | Statuses |
 |---|---|---|---|---|
-| PY-001 | `PromptHashSigningPY001` | ingress | verifies the prompt signature, or signs the prompt when none is present | pass / block / not_evaluated |
-| PY-002 | `ResponsePayloadSigningPY002` | egress | verifies or creates the reply signature, bound to the prompt it answers | pass / block / not_evaluated |
+| PY-001 | `PromptHashSigningPY001` | ingress | verifies the prompt signature, or signs the prompt when none is present | pass / warn / block / not_evaluated |
+| PY-002 | `ResponsePayloadSigningPY002` | egress | verifies or creates the reply signature, bound to the prompt it answers | pass / warn / block / not_evaluated |
 | PY-003 | `PluginRequestSignaturePY003` | execution | every tool call must carry a valid, unused signature (verify only) | pass / warn / block / not_evaluated |
 | PY-004 | `SignatureVerificationMiddlewarePY004` | ingress | one gate that verifies every signature present: shape, algorithm, key id, HMAC | pass / warn / block / not_evaluated |
 | PY-005 | `NonceReplayControlPY005` | ingress | nonce and timestamp: expired, future-dated or replayed requests | pass / block / not_evaluated |
