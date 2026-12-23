@@ -22,6 +22,7 @@ from pathlib import Path
 from core.control_base import Control
 from core.models import RequestContext, Verdict
 from core.policy_loader import load_domain_policy
+from domains.domain3_plugin_abuse.controls.pl_002_command_tracking import CommandTrackingPL002
 
 # Only simple values. Lists and dictionaries are refused because their contents are not checked.
 TYPES = {"str": str, "int": int, "float": (int, float), "bool": bool}
@@ -74,6 +75,7 @@ def _is_too_large(text, max_chars, max_exponent) -> bool:
 
 def _short(text) -> str:
     """Names come from the AI, so keep them short before they reach a log."""
+    text = CommandTrackingPL002()._redact_value(str(text), [])  # hide secrets typed into a name
     return str(text)[:60]
 
 

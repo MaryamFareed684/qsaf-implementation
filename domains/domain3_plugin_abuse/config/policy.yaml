@@ -58,7 +58,7 @@ tool_whitelist:
 command_tracking:
   enabled: true
   dangerous_patterns:
-    - "\\brm\\s+(-[a-zA-Z]*[rf][a-zA-Z]*|--recursive|--force)"
+    - "\\brm\\s+(?:-[a-zA-Z-]+\\s+)*(?:-[a-zA-Z]*[rf][a-zA-Z]*|--recursive|--force)"
     - "DROP\\s+(TABLE|DATABASE|SCHEMA)"
     - "curl\\s+.*\\|\\s*(ba)?sh"
     - "wget\\s+.*\\|\\s*(ba)?sh"
@@ -75,10 +75,12 @@ command_tracking:
     - "\\|\\s*(sh|bash|nc|ncat|python|powershell)\\b(?=\\s+(-|/|~|\\.{1,2}/|https?://|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})|\\s*[\"']|\\s*$)"
     - "powershell\\s+-enc"
     - "base64\\s+(-d|--decode)"
+    - "(\\$\\(|`)\\s*(rm|curl|wget|chmod|cat|nc|ncat|bash|sh|python|powershell|whoami|ssh|scp)\\b"
   redact_patterns:
-    - "(?i)(api[_-]?key|password|token|secret|passwd)\\s*[:=]\\s*['\"]?([^\\s'\"]+)"
     - "(?i)bearer\\s+[a-zA-Z0-9_\\-\\.]{15,}"
   max_logged_argument_chars: 500
+  max_scanned_argument_chars: 10000
+  max_total_scanned_argument_chars: 50000
   danger_risk_score: 1.0
   suspicious_risk_score: 0.6
 

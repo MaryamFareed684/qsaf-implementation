@@ -3,17 +3,60 @@ PL-002: Command & Argument Tracking
 Domain: Domain 3: Plugin / Tool Abuse Monitoring
 Owner: Pakeeza (Member 2, Domain 3 owner)
 
-Tracks tool execution at the command and argument level. Inspects commands
-for destructive or suspicious execution patterns (e.g. shell chaining, path
-traversal, bulk deletion) and redacts sensitive credentials before audit logging.
+Records EVERY tool call with a unique ID, hides secrets before anything is
+logged, and looks for destructive or suspicious commands (also disguised ones).
+A missing or broken policy blocks (fail closed).
+
+Pattern lists cannot catch every command. The tool runner must still be sandboxed.
 """
 
 import json
 import re
+import unicodedata
+import uuid
 from typing import Any
+
 from core.control_base import Control
 from core.models import RequestContext, Verdict
 from core.policy_loader import load_domain_policy
+
+SECRET_WORDS = r"api[_-]?key|password|passwd|token|secret|authorization|access[_-]?key|private[_-]?key"
+SECRET_VALUE = r"(\"[^\"]*\"|'[^']*'|[^\s'\",}]+)"  # a quoted value may contain spaces
+# Authorization: Bearer xxx / Basic xxx (hide the scheme and the credential)
+AUTH_HEADER = re.compile(r"(?i)(authorization[\"']?\s*[:=]\s*[\"']?)(?:(?:bearer|basic|token)\s+)?[^\s'\",}]+")
+# name=value, name: value and JSON text such as "password": "value"
+SECRET_PAIR = re.compile(r"(?i)(" + SECRET_WORDS + r")([\"']?\s*[:=]\s*)" + SECRET_VALUE)
+# command line form inside one string: --password value
+SECRET_OPTION = re.compile(r"(?i)(--?(?:" + SECRET_WORDS + r"))(\s+)" + SECRET_VALUE)
+# password inside an address: scheme://user:password@host
+URL_PASSWORD = re.compile(r"(://[^/\s:@]+:)[^/\s]+(@)")
+SECRET_NAME = re.compile(r"(?i)" + SECRET_WORDS)
+SECRET_FLAG = re.compile(r"(?i)^--?(" + SECRET_WORDS + r")$")
+
+
+def _strings(value: Any):
+    """Every piece of text in the arguments. A list of words is also joined."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield str(key)
+            yield from _strings(item)
+    elif isinstance(value, (list, tuple)):
+        if value and all(isinstance(item, str) for item in value):
+            yield " ".join(value)
+        for item in value:
+            yield from _strings(item)
+
+
+def _undisguise(text: str) -> str:
+    """Remove common tricks: r\\m, r''m, DROP/**/TABLE and new lines."""
+    text = unicodedata.normalize("NFKC", text)
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    text = re.sub(r"\\\r?\n", " ", text)
+    text = re.sub(r"\\(?=[A-Za-z])", "", text)
+    text = re.sub(r"(?<=\w)(''|\"\")(?=\w)", "", text)
+    return re.sub(r"[\r\n]+", "; ", text)
 
 
 class CommandTrackingPL002(Control):
@@ -21,158 +64,188 @@ class CommandTrackingPL002(Control):
     domain = "Domain 3: Plugin / Tool Abuse Monitoring"
     layer = "execution"
 
-    def _redact_value(self, val: Any, redact_patterns: list[str]) -> Any:
+    def _redact_value(self, val: Any, redact_patterns: list) -> Any:
         if isinstance(val, dict):
-            redacted_dict = {}
-            for k, v in val.items():
-                if any(re.search(s, str(k), re.IGNORECASE) for s in ["api[_-]?key", "password", "token", "secret", "passwd"]):
-                    redacted_dict[k] = "[REDACTED]"
-                else:
-                    redacted_dict[k] = self._redact_value(v, redact_patterns)
-            return redacted_dict
-        if isinstance(val, list):
-            return [self._redact_value(item, redact_patterns) for item in val]
+            return {
+                self._redact_value(str(k), redact_patterns):
+                    "[REDACTED]" if SECRET_NAME.search(str(k)) else self._redact_value(v, redact_patterns)
+                for k, v in val.items()
+            }
+        if isinstance(val, (list, tuple)):
+            result, hide_next = [], False
+            for item in val:  # ["--password", "abc"] hides "abc"
+                result.append("[REDACTED]" if hide_next else self._redact_value(item, redact_patterns))
+                hide_next = isinstance(item, str) and bool(SECRET_FLAG.match(item))
+            return result
         if not isinstance(val, str):
             return val
 
-        redacted = val
-        # Check standard key patterns like api_key=xyz, password: xyz
+        redacted = AUTH_HEADER.sub(r"\1[REDACTED]", val)
+        redacted = SECRET_PAIR.sub(r"\1\2[REDACTED]", redacted)
+        redacted = SECRET_OPTION.sub(r"\1\2[REDACTED]", redacted)
+        redacted = URL_PASSWORD.sub(r"\1[REDACTED]\2", redacted)
         for pattern in redact_patterns:
-            try:
-                # If regex has groups, redact the sensitive group
-                def _replacer(m):
-                    if m.lastindex and m.lastindex >= 2:
-                        # replace the second group (value)
-                        start, end = m.span(2)
-                        full = m.group(0)
-                        prefix = full[: start - m.start(0)]
-                        suffix = full[end - m.start(0) :]
-                        return f"{prefix}[REDACTED]{suffix}"
-                    return "[REDACTED]"
-
-                redacted = re.sub(pattern, _replacer, redacted)
-            except Exception:
-                continue
-
-        # Common fallback for literal api_key / token strings
-        redacted = re.sub(r"(?i)(api[_-]?key|password|token|secret|passwd)\s*[:=]\s*['\"]?([^\s'\",}]+)", r"\1=[REDACTED]", redacted)
+            redacted = re.sub(pattern, "[REDACTED]", redacted)
         return redacted
 
-    def evaluate(self, ctx: RequestContext) -> Verdict:
-        policy = load_domain_policy("domain3_plugin_abuse")
-        config = policy.get("command_tracking", {})
-
-        if not config.get("enabled", True):
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="pass",
-                risk_score=0.0,
-                reason="Command tracking is disabled by policy.",
-                evidence={},
-            )
-
-        tool_calls = ctx.tool_calls or []
-        if not tool_calls:
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="pass",
-                risk_score=0.0,
-                reason="No tool calls requested in execution context.",
-                evidence={},
-            )
-
-        dangerous_patterns = config.get("dangerous_patterns", [])
-        suspicious_patterns = config.get("suspicious_patterns", [])
-        redact_patterns = config.get("redact_patterns", [])
-        max_chars = int(config.get("max_logged_argument_chars", 500))
-        danger_risk = float(config.get("danger_risk_score", 1.0))
-        suspicious_risk = float(config.get("suspicious_risk_score", 0.6))
-
-        audit_records = []
-        dangerous_match = None
-        suspicious_match = None
-
-        for idx, call in enumerate(tool_calls):
-            if not isinstance(call, dict):
-                continue
-            tool_name = call.get("name", "unknown")
-            args = call.get("arguments") or {}
-
-            # Prepare string representation for inspection
-            args_serialized = json.dumps(args) if isinstance(args, (dict, list)) else str(args)
-            inspection_target = f"{tool_name} {args_serialized}"
-
-            # Check 1: Dangerous patterns (block)
-            for pat in dangerous_patterns:
-                if re.search(pat, inspection_target, re.IGNORECASE):
-                    dangerous_match = {"tool": tool_name, "pattern": pat, "call_index": idx}
-                    break
-
-            # Check 2: Suspicious patterns (warn)
-            if not dangerous_match:
-                for pat in suspicious_patterns:
-                    if re.search(pat, inspection_target, re.IGNORECASE):
-                        suspicious_match = {"tool": tool_name, "pattern": pat, "call_index": idx}
-                        break
-
-            # Redact secrets from arguments for clean audit record
-            redacted_args = self._redact_value(args, redact_patterns)
-            redacted_args_str = json.dumps(redacted_args) if isinstance(redacted_args, (dict, list)) else str(redacted_args)
-            if len(redacted_args_str) > max_chars:
-                redacted_args_str = redacted_args_str[:max_chars] + "...[TRUNCATED]"
-
-            audit_records.append({
-                "session_id": ctx.session_id,
-                "user_id": ctx.user_id,
-                "tool": tool_name,
-                "arguments": redacted_args_str,
-            })
-
-            if dangerous_match:
-                break
-
-        if dangerous_match:
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="block",
-                risk_score=danger_risk,
-                reason=(
-                    f"Destructive/dangerous pattern detected in tool '{dangerous_match['tool']}': "
-                    f"'{dangerous_match['pattern']}'."
-                ),
-                evidence={
-                    "dangerous_match": dangerous_match,
-                    "audit_records": audit_records,
-                },
-            )
-
-        if suspicious_match:
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="warn",
-                risk_score=suspicious_risk,
-                reason=(
-                    f"Suspicious command execution pattern detected in tool '{suspicious_match['tool']}': "
-                    f"'{suspicious_match['pattern']}'."
-                ),
-                evidence={
-                    "suspicious_match": suspicious_match,
-                    "audit_records": audit_records,
-                },
-            )
-
+    def _verdict(self, status, risk, reason, evidence=None) -> Verdict:
         return Verdict(
             control_id=self.control_id,
             domain=self.domain,
-            status="pass",
-            risk_score=0.0,
-            reason=f"All {len(audit_records)} command(s) verified safe and clean audit records created.",
-            evidence={"audit_records": audit_records},
+            status=status,
+            risk_score=risk,
+            reason=reason,
+            evidence=evidence or {},
         )
+
+    def evaluate(self, ctx: RequestContext) -> Verdict:
+        try:
+            return self._check(ctx)
+        except Exception as exc:  # fail closed
+            return self._verdict(
+                "block", 0.9,
+                f"Command tracking could not be completed ({type(exc).__name__}).",
+                {"exception_type": type(exc).__name__},
+            )
+
+    @staticmethod
+    def _load_patterns(config, key):
+        patterns = config.get(key)
+        if not isinstance(patterns, list) or not patterns:
+            raise ValueError(f"{key} must be a non-empty list")
+        for pattern in patterns:
+            if not isinstance(pattern, str) or not pattern.strip():
+                raise ValueError(f"{key} must contain only non-empty strings")
+            re.compile(pattern)
+        return patterns
+
+    @staticmethod
+    def _load_size(config, key):
+        size = config.get(key)
+        if type(size) is not int or size <= 0:
+            raise ValueError(f"{key} must be a positive whole number")
+        return size
+
+    @staticmethod
+    def _load_risk(config, key):
+        risk = config.get(key)
+        if type(risk) not in (int, float) or not 0 <= risk <= 1:
+            raise ValueError(f"{key} must be a number from 0 to 1")
+        return float(risk)
+
+    def _check(self, ctx: RequestContext) -> Verdict:
+        config = load_domain_policy("domain3_plugin_abuse").get("command_tracking")
+        if not isinstance(config, dict):
+            return self._verdict("block", 0.9, "Policy section 'command_tracking' is missing or invalid.")
+        enabled = config.get("enabled", True)
+        if not isinstance(enabled, bool):
+            return self._verdict("block", 0.9, "Policy value 'enabled' must be true or false.")
+        if not enabled:
+            return self._verdict("pass", 0.0, "Command tracking is disabled by policy.")
+
+        calls = ctx.tool_calls
+        if calls is None or calls == []:
+            return self._verdict("pass", 0.0, "No tool calls requested in execution context.")
+        if not isinstance(calls, list):
+            return self._verdict("block", 0.9, "tool_calls is malformed (not a list).")
+
+        dangerous = self._load_patterns(config, "dangerous_patterns")
+        suspicious = self._load_patterns(config, "suspicious_patterns")
+        redact = self._load_patterns(config, "redact_patterns")
+        max_chars = self._load_size(config, "max_logged_argument_chars")
+        max_scanned = self._load_size(config, "max_scanned_argument_chars")
+        max_total = self._load_size(config, "max_total_scanned_argument_chars")
+        danger_risk = self._load_risk(config, "danger_risk_score")
+        suspicious_risk = self._load_risk(config, "suspicious_risk_score")
+
+        records, dangerous_match, suspicious_match, oversized = [], None, None, None
+        total_chars = 0  # across all calls of this request
+        for index, call in enumerate(calls):  # never stop early: every call is recorded
+            record = {
+                "execution_id": uuid.uuid4().hex,
+                "call_index": index,
+                "session_id": ctx.session_id,
+                "user_id": ctx.user_id,
+                "tool": "unknown",
+                "arguments": "",
+                "decision": "warned",
+            }
+            records.append(record)
+            if not isinstance(call, dict):
+                record["arguments"] = f"[malformed call: {type(call).__name__}]"
+                suspicious_match = suspicious_match or {"tool": "unknown", "pattern": "malformed call",
+                                                        "call_index": index}
+                continue
+
+            raw_name, args = call.get("name"), call.get("arguments")
+            named = isinstance(raw_name, str) and bool(raw_name.strip())
+            name = raw_name if named else "unknown"
+            serialized = json.dumps(args, default=str) if isinstance(args, (dict, list)) else str(args)
+            size = len(name) + len(serialized)
+            total_chars += size
+            if size > max_scanned or total_chars > max_total:  # check before any regex runs
+                record["tool"] = "[NOT SCANNED]"
+                record["arguments"] = "[NOT SCANNED: input too large]"
+                record["decision"] = "blocked"
+                oversized = oversized or {"call_index": index, "limit_per_call": max_scanned,
+                                          "limit_total": max_total}
+                continue
+            record["tool"] = self._redact_value(name, redact)[:60]
+            targets = [f"{name} {serialized}"]
+            for text in _strings(args):
+                targets += [text, _undisguise(text)]
+
+            hit = self._first_match(dangerous, targets)
+            if hit:
+                record["decision"] = "blocked"
+                dangerous_match = dangerous_match or {"tool": record["tool"], "pattern": hit, "call_index": index}
+            else:
+                hit = self._first_match(suspicious, targets)
+                if hit:
+                    suspicious_match = suspicious_match or {"tool": record["tool"], "pattern": hit,
+                                                            "call_index": index}
+                elif not named or not isinstance(args, dict):
+                    suspicious_match = suspicious_match or {"tool": record["tool"], "pattern": "malformed call",
+                                                            "call_index": index}
+                else:
+                    record["decision"] = "passed_scan"  # this check only, not permission to run
+
+            clean = self._redact_value(args, redact)
+            text = json.dumps(clean, default=str) if isinstance(clean, (dict, list)) else str(clean)
+            record["arguments"] = text if len(text) <= max_chars else text[:max_chars] + "...[TRUNCATED]"
+
+        if dangerous_match:
+            return self._verdict(
+                "block", danger_risk,
+                f"Destructive/dangerous pattern detected in tool '{dangerous_match['tool']}': "
+                f"'{dangerous_match['pattern']}'.",
+                {"dangerous_match": dangerous_match, "audit_records": records},
+            )
+        if oversized:
+            return self._verdict(
+                "block", danger_risk,
+                "Tool call arguments are larger than the scan limit.",
+                {"oversized_call": oversized, "audit_records": records},
+            )
+        if suspicious_match:
+            return self._verdict(
+                "warn", suspicious_risk,
+                f"Suspicious command execution pattern detected in tool '{suspicious_match['tool']}': "
+                f"'{suspicious_match['pattern']}'.",
+                {"suspicious_match": suspicious_match, "audit_records": records},
+            )
+        return self._verdict(
+            "pass", 0.0,
+            f"All {len(records)} command(s) verified safe and clean audit records created.",
+            {"audit_records": records},
+        )
+
+    @staticmethod
+    def _first_match(patterns, targets):
+        for pattern in patterns:
+            if any(re.search(pattern, target, re.IGNORECASE) for target in targets):
+                return pattern
+        return None
 
 
 if __name__ == "__main__":
@@ -227,4 +300,3 @@ if __name__ == "__main__":
     )
     v5 = control.evaluate(ctx5)
     print(f"Test 5 (Redaction): {v5.status.upper()} - Audit Record: {v5.evidence['audit_records'][0]['arguments']}")
-

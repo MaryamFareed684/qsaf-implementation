@@ -104,38 +104,23 @@ Checks every tool call before it may run.
 Known limits: the SQL check is a strict filter, not a parser, so the database account must be read-only with a query time limit. The file tool must open files safely. PL-001 only reports a verdict; the agent must not run a blocked call.
 
 ### PL-002 — Command \& Argument Tracking
+Records every tool call and checks it for destructive or suspicious commands.
 
-\- \*\*Description:\*\* Deep inspection of tool command strings and parameters for destructive patterns, shell chaining, and path traversal, while sanitizing and redacting credentials before logging.
+- Each call gets a unique `execution_id`, session, user, tool, cleaned arguments and a decision (passed_scan, warned or blocked). `passed_scan` is not permission to run; only the result of the whole layer decides that.
+- Secrets are hidden before logging.
+- Also checks lists of words, new lines and simple disguises.
+- A call without a tool name, or with arguments that are not key/value pairs, is marked `warned`. This includes missing arguments.
+- A call larger than `max_scanned_argument_chars` is blocked without being scanned.
+- All calls of one request together are limited by `max_total_scanned_argument_chars`.
+- The project has no tool runner yet. The runner must run a tool only after the execution layer returns without a block, and must not run it if the layer raises an error.
+- Secrets are found by their format or label. A secret with no label can still be logged.
+- Empty patterns, bad sizes or risk scores outside 0 to 1 give `block`.
+- A missing or broken policy gives `block`.
+- The records are saved by the shared audit logger (`core/logger.py`) as part of the verdict.
 
-\- \*\*Key risks addressed:\*\* Remote command execution, destructive commands (`rm -rf`, `DROP TABLE`), path traversal (`../../etc/passwd`), credential leakage in audit logs.
+Known limits: if an earlier control blocks the request, the pipeline skips PL-002, so that call has no PL-002 record. Pattern matching cannot catch every command, so the tool runner must be sandboxed. PL-002 runs before a tool, so it cannot record whether the tool finished or failed. The shared log file is not tamper-proof.
 
-\- \*\*What it checks:\*\*
-
-&#x20; - Evaluates invocations against regex lists: `dangerous\_patterns` (destructive) and `suspicious\_patterns` (chaining).
-
-&#x20; - Sanitizes API keys, tokens, and passwords into `\[REDACTED]` within `audit\_records`.
-
-\- \*\*Verdict behavior:\*\*
-
-&#x20; - `pass` (risk `0.0`): Safe command parameters; structured, redacted audit record placed in `evidence\["audit\_records"]`.
-
-&#x20; - `warn` (risk `0.6`): Chained command operators detected (`\&\&`, `;`, `|`).
-
-&#x20; - `block` (risk `1.0`): Destructive commands or path traversal attempts detected.
-
-\- \*\*Example scenarios:\*\*
-
-&#x20; - `system\_command` with `"ls -la"` $\\rightarrow$ `pass`
-
-&#x20; - `system\_command` with `"rm -rf /"` $\\rightarrow$ `block`
-
-&#x20; - `read\_file` with `"../../etc/passwd"` $\\rightarrow$ `block`
-
-&#x20; - `web\_search` with `{"api\_key": "sk-1234"}` $\\rightarrow$ `pass` with redacted audit record `\[REDACTED]`.
-
-
-
-\### PL-003 — Sensitive Tool Access Gate
+### PL-003 — Sensitive Tool Access Gate
 
 \- \*\*Description:\*\* Gatekeeper for high-privilege tools (e.g., file deletion, sending external email, code execution). Enforces role-based permissions and human-in-the-loop escalation.
 
@@ -314,4 +299,3 @@ pytest tests/integration/ -v
 \- \[x] Integration tests pass (4/4 passed)
 
 \- \[x] Standalone demo (`demo\_domain3.py`) fully working with metrics output
-

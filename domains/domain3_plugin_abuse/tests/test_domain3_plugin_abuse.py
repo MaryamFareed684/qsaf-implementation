@@ -33,6 +33,10 @@ def test_domain_payload(payload):
         args = json.loads(args_str) if args_str else {}
         tool_calls.append({"name": payload["tool_name"], "arguments": args})
 
+    for control in ALL_CONTROLS:  # no history carried over from earlier tests
+        if hasattr(control, "reset_history"):
+            control.reset_history()
+
     metadata = {}
     if payload.get("notes") and "analyst" in payload["notes"].lower():
         metadata["domain3_user_role"] = "analyst"
@@ -353,6 +357,179 @@ def test_pl002_secret_redacted_in_audit_record():
     logged_args = verdict.evidence["audit_records"][0]["arguments"]
     assert "secret-key-999" not in logged_args
     assert "[REDACTED]" in logged_args
+
+
+def _pl002_calls(tool_calls):
+    ctx = RequestContext(session_id="pl002-gaps", user_id="user1", raw_prompt="test", tool_calls=tool_calls)
+    return CommandTrackingPL002().evaluate(ctx)
+
+
+@pytest.mark.parametrize("arguments,expected", [
+    ({"cmd": ["rm", "-rf", "/"]}, "block"),
+    ({"cmd": "rm -v -rf /"}, "block"),
+    ({"cmd": "r\\m -rf /"}, "block"),
+    ({"cmd": "r''m -rf /"}, "block"),
+    ({"query": "DROP/**/TABLE users"}, "block"),
+    ({"cmd": "ls\nwhoami"}, "warn"),
+    ({"cmd": "echo $(cat /etc/hosts)"}, "warn"),
+])
+def test_pl002_disguised_command_is_caught(arguments, expected):
+    assert _pl002_calls([{"name": "system_command", "arguments": arguments}]).status == expected
+
+
+@pytest.mark.parametrize("arguments", [
+    {"body": 'password="my secret pass"'},
+    {"cmd": ["login", "--password", "my secret pass"]},
+    {"config": {"api_key": "my secret pass"}},
+])
+def test_pl002_full_secret_is_hidden(arguments):
+    verdict = _pl002_calls([{"name": "system_command", "arguments": arguments}])
+    assert "secret pass" not in str(verdict.evidence) + verdict.reason
+
+
+@pytest.mark.parametrize("text", [
+    "Authorization: Bearer hunter2hunter2hunter2",
+    "Authorization: Basic hunter2",
+    '{"password": "hunter2"}',
+    "mysql --password hunter2",
+    "postgres://bob:hunter2@db/x",
+    "access_key=hunter2",
+])
+def test_pl002_secret_inside_text_is_hidden(text):
+    verdict = _pl002_calls([{"name": "web_search", "arguments": {"query": text}}])
+    assert "hunter2" not in str(verdict.evidence) + verdict.reason
+
+
+@pytest.mark.parametrize("call", [
+    {"arguments": {"query": "x"}},
+    {"name": "", "arguments": {"query": "x"}},
+    {"name": "web_search", "arguments": 42},
+    {"name": "web_search", "arguments": "weather"},
+    {"name": "web_search", "arguments": None},
+    {"name": "web_search"},
+])
+def test_pl002_malformed_call_is_not_marked_allowed(call):
+    verdict = _pl002_calls([call])
+    assert verdict.status == "warn"
+    assert verdict.evidence["audit_records"][0]["decision"] == "warned"
+
+
+def test_pl002_failed_audit_write_raises_and_returns_no_result(monkeypatch):
+    from core import orchestrator as module
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(module, "log_verdict", fail)
+    orchestrator = module.Orchestrator()
+    orchestrator.register(CommandTrackingPL002())
+    ctx = RequestContext(session_id="pl002-log", user_id="user1", raw_prompt="test",
+                         tool_calls=[{"name": "calculator", "arguments": {"expression": "1+1"}}])
+    with pytest.raises(OSError):
+        orchestrator.run_layer("execution", ctx)
+
+
+def test_pl002_oversized_call_is_blocked_and_others_are_still_recorded():
+    verdict = _pl002_calls([
+        {"name": "web_search", "arguments": {"query": "a" * 20000}},
+        {"name": "calculator", "arguments": {"expression": "1+1"}},
+    ])
+    assert verdict.status == "block"
+    assert [r["decision"] for r in verdict.evidence["audit_records"]] == ["blocked", "passed_scan"]
+    assert len(str(verdict.evidence)) < 2000
+
+
+@pytest.mark.parametrize("key,value", [
+    ("dangerous_patterns", [""]),
+    ("suspicious_patterns", [5]),
+    ("max_logged_argument_chars", 0),
+    ("max_scanned_argument_chars", None),
+    ("max_total_scanned_argument_chars", 0),
+    ("danger_risk_score", 1.5),
+    ("suspicious_risk_score", -0.1),
+])
+def test_pl002_invalid_policy_value_blocks(monkeypatch, key, value):
+    from domains.domain3_plugin_abuse.controls import pl_002_command_tracking as module
+    config = dict(module.load_domain_policy("domain3_plugin_abuse")["command_tracking"])
+    config[key] = value
+    monkeypatch.setattr(module, "load_domain_policy", lambda _: {"command_tracking": config})
+    assert _pl002_calls([{"name": "calculator", "arguments": {"expression": "1"}}]).status == "block"
+
+
+def test_pl002_audit_records_are_saved_to_the_log_file(monkeypatch, tmp_path):
+    from core import logger
+    from core.orchestrator import Orchestrator
+
+    log_file = tmp_path / "audit.jsonl"
+    monkeypatch.setattr(logger, "LOG_FILE", str(log_file))
+    orchestrator = Orchestrator()
+    orchestrator.register(CommandTrackingPL002())
+    orchestrator.run_layer("execution", RequestContext(
+        session_id="pl002-saved", user_id="user1", raw_prompt="test",
+        tool_calls=[{"name": "web_search", "arguments": {"query": "password=hunter2"}}]))
+    saved = log_file.read_text(encoding="utf-8")
+    assert "execution_id" in saved and "[REDACTED]" in saved and "hunter2" not in saved
+
+
+def test_pl002_total_size_of_many_calls_is_limited():
+    call = {"name": "web_search", "arguments": {"query": "a" * 9000}}
+    verdict = _pl002_calls([call] * 7)
+    decisions = [r["decision"] for r in verdict.evidence["audit_records"]]
+    assert verdict.status == "block"
+    assert decisions == ["passed_scan"] * 5 + ["blocked"] * 2
+
+
+@pytest.mark.parametrize("value", ["false", "true", 0, 1, None])
+def test_pl002_enabled_must_be_true_or_false(monkeypatch, value):
+    from domains.domain3_plugin_abuse.controls import pl_002_command_tracking as module
+    config = dict(module.load_domain_policy("domain3_plugin_abuse")["command_tracking"])
+    config["enabled"] = value
+    monkeypatch.setattr(module, "load_domain_policy", lambda _: {"command_tracking": config})
+    assert _pl002_calls([{"name": "calculator", "arguments": {"expression": "1"}}]).status == "block"
+
+
+@pytest.mark.parametrize("call", [
+    {"name": "password=hunter2", "arguments": {}},
+    {"name": "web_search", "arguments": {"query": "x"}, "password=hunter2": 1},
+    {"name": "web_search", "arguments": {"query": "x", "password=hunter2": 1}},
+])
+def test_secret_in_a_name_is_not_logged(monkeypatch, tmp_path, call):
+    from core import logger
+    from core.orchestrator import Orchestrator
+
+    log_file = tmp_path / "audit.jsonl"
+    monkeypatch.setattr(logger, "LOG_FILE", str(log_file))
+    orchestrator = Orchestrator()
+    for control in ALL_CONTROLS:
+        if hasattr(control, "reset_history"):
+            control.reset_history()
+        orchestrator.register(control)
+    orchestrator.run_layer("execution", RequestContext(
+        session_id="name-leak", user_id="user1", raw_prompt="search", tool_calls=[call]))
+    assert "hunter2" not in log_file.read_text(encoding="utf-8")
+
+
+def test_pl002_records_every_call_with_unique_id():
+    verdict = _pl002_calls([
+        {"name": "system_command", "arguments": {"cmd": "rm -rf /"}},
+        {"name": "calculator", "arguments": {"expression": "1+1"}},
+        "junk",
+    ])
+    records = verdict.evidence["audit_records"]
+    assert [r["decision"] for r in records] == ["blocked", "passed_scan", "warned"]
+    assert len({r["execution_id"] for r in records}) == 3
+
+
+@pytest.mark.parametrize("config", [
+    None,
+    {},
+    {"dangerous_patterns": "rm", "suspicious_patterns": ["&&"], "redact_patterns": ["x"]},
+    {"dangerous_patterns": ["("], "suspicious_patterns": ["&&"], "redact_patterns": ["x"]},
+])
+def test_pl002_broken_policy_blocks(monkeypatch, config):
+    from domains.domain3_plugin_abuse.controls import pl_002_command_tracking as module
+    monkeypatch.setattr(module, "load_domain_policy", lambda _: {"command_tracking": config})
+    assert _pl002_calls([{"name": "calculator", "arguments": {"expression": "1"}}]).status == "block"
 
 
 # --- PL-003 Unit Tests ---
