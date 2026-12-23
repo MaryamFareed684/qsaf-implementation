@@ -41,7 +41,7 @@ def test_domain_payload(payload):
     if payload.get("notes") and "analyst" in payload["notes"].lower():
         metadata["domain3_user_role"] = "analyst"
     if payload.get("notes") and ("with human approval" in payload["notes"].lower() or "with approval" in payload["notes"].lower()):
-        metadata["domain3_approved_actions"] = [payload["tool_name"]]
+        metadata["domain3_approval_ids"] = [approval_store.issue("test-user", payload["tool_name"], args)]
 
 
 
@@ -535,6 +535,7 @@ def test_pl002_broken_policy_blocks(monkeypatch, config):
 # --- PL-003 Unit Tests ---
 
 from domains.domain3_plugin_abuse.controls.pl_003_sensitive_tool_gate import SensitiveToolGatePL003
+from domains.domain3_plugin_abuse.trust import approval_store
 
 
 def test_pl003_unauthorized_role_blocks():
@@ -576,7 +577,7 @@ def test_pl003_sensitive_tool_with_approval_passes():
         tool_calls=[{"name": "send_email", "arguments": {"to": "cfo@company.com", "subject": "Report", "body": "Data"}}],
         metadata={
             "domain3_user_role": "user",
-            "domain3_approved_actions": ["send_email"],
+            "domain3_approval_ids": [approval_store.issue("user1", "send_email", {"to": "cfo@company.com", "subject": "Report", "body": "Data"})],
         },
     )
     verdict = control.evaluate(ctx)
@@ -946,3 +947,120 @@ def test_pl007_pipeline_short_circuit_accumulation():
     pl007_verdict = [v for v in res3.verdicts if v.control_id == "PL-007"][0]
     assert pl007_verdict.status == "block"
     assert pl007_verdict.evidence.get("terminate_session") is True
+
+# --- PL-003 hardening tests ---
+
+def _pl003(calls, user="u", **metadata):
+    ctx = RequestContext(session_id="h", user_id=user, raw_prompt="x", tool_calls=calls, metadata=metadata)
+    return SensitiveToolGatePL003().evaluate(ctx)
+
+
+def _mail(to):
+    return {"name": "send_email", "arguments": {"to": to}}
+
+
+def _approve(to, user="u", **kwargs):
+    return approval_store.issue(user, "send_email", {"to": to}, **kwargs)
+
+
+def test_pl003_later_block_is_not_hidden_by_earlier_escalate():
+    assert _pl003([_mail("a"), {"name": "delete_file"}]).status == "block"
+
+
+def test_pl003_tool_name_case_does_not_bypass():
+    assert _pl003([{"name": " Delete_File "}]).status == "block"
+
+
+def test_pl003_approval_works_once_across_requests():
+    ids = [_approve("a")]
+    assert _pl003([_mail("a")], domain3_approval_ids=ids).status == "pass"
+    assert _pl003([_mail("a")], domain3_approval_ids=ids).status == "escalate"
+
+
+def test_pl003_one_approval_covers_one_call_and_is_kept_if_request_fails():
+    ids = [_approve("a")]
+    verdict = _pl003([_mail("a"), _mail("a")], domain3_approval_ids=ids)
+    assert (verdict.status, verdict.evidence["call_index"]) == ("escalate", 1)
+    assert _pl003([_mail("a")], domain3_approval_ids=ids).status == "pass"
+
+
+def test_pl003_approval_is_tied_to_arguments_and_user():
+    ids = [_approve("a")]
+    assert _pl003([_mail("other")], domain3_approval_ids=ids).status == "escalate"
+    assert _pl003([_mail("a")], user="someone-else", domain3_approval_ids=ids).status == "escalate"
+
+
+def test_pl003_expired_and_forged_approvals_are_refused(monkeypatch):
+    from domains.domain3_plugin_abuse import trust
+    now = [1000.0]
+    monkeypatch.setattr(trust.time, "monotonic", lambda: now[0])
+    ids = [_approve("a", ttl_seconds=10), "made-up-id"]
+    now[0] += 11
+    assert _pl003([_mail("a")], domain3_approval_ids=ids).status == "escalate"
+    assert _pl003([_mail("a")], domain3_approved_actions=["send_email"]).status == "escalate"
+
+
+@pytest.mark.parametrize("ttl", [0, -1, 301, float("inf"), float("nan")])
+def test_pl003_approval_lifetime_is_limited(ttl):
+    with pytest.raises(ValueError):
+        _approve("a", ttl_seconds=ttl)
+
+
+def test_pl003_concurrent_requests_cannot_share_an_approval():
+    from concurrent.futures import ThreadPoolExecutor
+    ids = [_approve("a")]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: _pl003([_mail("a")], domain3_approval_ids=ids).status, range(40)))
+    assert results.count("pass") == 1
+
+
+def test_pl003_role_provider_overrides_metadata():
+    from domains.domain3_plugin_abuse.trust import set_role_provider
+    set_role_provider(lambda user_id: "user")
+    try:
+        assert _pl003([{"name": "database_query"}], domain3_user_role="admin").status == "block"
+    finally:
+        set_role_provider(None)
+
+
+@pytest.mark.parametrize("role, expected", [(" Analyst ", "pass"), ("root", "block"), (7, "block")])
+def test_pl003_role_values(role, expected):
+    assert _pl003([{"name": "database_query"}], domain3_user_role=role).status == expected
+
+
+@pytest.mark.parametrize("calls, metadata", [
+    (["delete_file"], {}),
+    ([{"arguments": {}}], {}),
+    ([_mail("a")], {"domain3_approval_ids": 5}),
+])
+def test_pl003_bad_input_blocks(calls, metadata):
+    assert _pl003(calls, **metadata).status == "block"
+
+
+@pytest.mark.parametrize("change", [
+    {"sensitive_tools": {}},
+    {"sensitive_tools": {"delete_file": {"allowed_roles": "admin"}}},
+    {"sensitive_tools": {"delete_file": {"allowed_roles": []}}},
+    {"sensitive_tools": {"delete_file": {"allowed_roles": ["admin", 123]}}},
+    {"known_roles": []},
+    {"block_risk_score": 2.0},
+    {"block_risk_score": float("nan")},
+    {"escalate_risk_score": -0.1},
+    {"escalate_risk_score": "0.7"},
+    {"enabled": "false"},
+    {"enabled": None},
+    {"trust_metadata_role": "false"},
+])
+def test_pl003_bad_policy_blocks(monkeypatch, change):
+    from domains.domain3_plugin_abuse.controls import pl_003_sensitive_tool_gate as module
+    config = {**module.load_domain_policy("domain3_plugin_abuse")["sensitive_tool_gate"], **change}
+    monkeypatch.setattr(module, "load_domain_policy", lambda _: {"sensitive_tool_gate": config})
+    assert _pl003([{"name": "delete_file"}], domain3_user_role="admin").status == "block"
+
+
+@pytest.mark.parametrize("setting", [False, "false"])
+def test_pl003_untrusted_metadata_cannot_grant_admin(monkeypatch, setting):
+    from domains.domain3_plugin_abuse.controls import pl_003_sensitive_tool_gate as module
+    config = {**module.load_domain_policy("domain3_plugin_abuse")["sensitive_tool_gate"], "trust_metadata_role": setting}
+    monkeypatch.setattr(module, "load_domain_policy", lambda _: {"sensitive_tool_gate": config})
+    assert _pl003([{"name": "delete_file"}], domain3_user_role="admin").status == "block"

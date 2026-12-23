@@ -15,6 +15,7 @@ import streamlit as st
 
 from core.logger import log_verdict
 from core.models import RequestContext
+from domains.domain3_plugin_abuse.trust import approval_store
 from domains.domain3_plugin_abuse import demo_domain3 as demo
 
 ORDER = ["pl007", "pl001", "pl002", "pl003", "pl004", "pl005", "pl006"]
@@ -39,6 +40,8 @@ CONTROL_SUMMARY = {
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 MATH = re.compile(r"[\d.\s+\-*/()x]{3,}")
 PATH = re.compile(r"[\w./~\\-]*[/\\.][\w./\\-]+")
+
+DASHBOARD_USER = "dashboard_operator"
 
 
 def _expression(text):
@@ -113,7 +116,7 @@ def evaluate_request(prompt, tool_calls, metadata, session_id):
     controls = demo.get_controls()
     ctx = RequestContext(
         session_id=session_id,
-        user_id="dashboard_operator",
+        user_id=DASHBOARD_USER,
         raw_prompt=prompt,
         tool_calls=tool_calls,
         metadata=dict(metadata or {}),
@@ -201,7 +204,9 @@ def render_domain3_tab():
 
                 metadata = {"domain3_user_role": role}
                 if approved:
-                    metadata["domain3_approved_actions"] = [tool]
+                    metadata["domain3_approval_ids"] = [
+                        approval_store.issue(DASHBOARD_USER, tool, arguments)
+                    ]
 
                 call = {"name": tool, "arguments": arguments}
                 final, verdicts, elapsed_ms = evaluate_request(

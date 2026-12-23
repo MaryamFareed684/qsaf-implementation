@@ -15,6 +15,7 @@ from typing import Optional
 from core.control_base import Control
 from core.models import RequestContext, Verdict
 from core.policy_loader import load_domain_policy
+from domains.domain3_plugin_abuse.trust import resolve_role
 
 
 class SessionTerminatorPL007(Control):
@@ -50,7 +51,7 @@ class SessionTerminatorPL007(Control):
 
         sensitive_cfg = policy.get("sensitive_tool_gate", {})
         sensitive_tools = sensitive_cfg.get("sensitive_tools", {})
-        user_role = ctx.metadata.get("domain3_user_role", sensitive_cfg.get("default_role", "user"))
+        user_role = resolve_role(ctx, sensitive_cfg)[0]
 
         for call in ctx.tool_calls or []:
             if not isinstance(call, dict):
@@ -71,7 +72,7 @@ class SessionTerminatorPL007(Control):
             if t_name in sensitive_tools:
                 tool_rule = sensitive_tools[t_name]
                 allowed_roles = tool_rule.get("allowed_roles", [])
-                if allowed_roles and user_role not in allowed_roles:
+                if allowed_roles and user_role not in [str(r).strip().casefold() for r in allowed_roles]:
                     return True, f"Role '{user_role}' unauthorized for sensitive tool '{t_name}'"
 
         return False, ""

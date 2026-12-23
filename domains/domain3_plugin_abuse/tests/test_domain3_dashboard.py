@@ -3,8 +3,8 @@
 import pytest
 
 from domains.domain3_plugin_abuse import dashboard_section as ds
+from domains.domain3_plugin_abuse.trust import approval_store
 
-APPROVED = {"domain3_user_role": "user", "domain3_approved_actions": ["send_email"]}
 
 
 @pytest.fixture(autouse=True)
@@ -30,8 +30,10 @@ def test_benign_calculation_is_not_blocked():
 
 
 def test_approved_email_is_not_blocked():
+    args = {"to": "ciso@company.com", "subject": "Report", "body": "OK"}
+    meta = {"domain3_approval_ids": [approval_store.issue(ds.DASHBOARD_USER, "send_email", args)]}
     final, _ = _run("Send approved security report to ciso@company.com",
-                    [{"name": "send_email", "arguments": {"to": "ciso@company.com", "subject": "Report", "body": "OK"}}], APPROVED)
+                    [{"name": "send_email", "arguments": args}], meta)
     assert final.status in ("pass", "warn")
 
 

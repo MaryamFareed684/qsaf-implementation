@@ -68,9 +68,9 @@ Per QSAF architectural rules, domain-specific parameters passed in `ctx.metadata
 
 |---|---|---|---|
 
-| `domain3\_user\_role` | `str` | Security role of the invoking user (e.g., `"user"`, `"admin"`, `"analyst"`). Defaults to `"user"`. | PL-003, PL-007 |
+| `domain3\_user\_role` | `str` | Security role of the invoking user (e.g., `"user"`, `"admin"`, `"analyst"`). Read only when `trust\_metadata\_role` is true and no role provider is set; otherwise `"user"` or the provider's answer. | PL-003, PL-007 |
 
-| `domain3\_approved\_actions` | `list\[str]` | List of sensitive tool names that have received human confirmation/approval. | PL-003 |
+| `domain3\_approval\_ids` | `list\[str]` | IDs returned by `approval\_store.issue()`. |
 
 | `domain3\_strike` / `domain3\_breach` | `bool` | Explicit signal indicating an external or cross-domain security breach strike. | PL-007 |
 
@@ -128,11 +128,11 @@ Known limits: if an earlier control blocks the request, the pipeline skips PL-00
 
 \- \*\*What it checks:\*\*
 
-&#x20; - Reads `ctx.metadata.get("domain3\_user\_role", "user")`.
+&#x20; - Gets the role from `trust.set\_role\_provider()`. Metadata is used only if `trust\_metadata\_role` is true (demo setting). Unknown roles are blocked.
 
-&#x20; - Checks whether the user's role is in the tool's `allowed\_roles`.
+&#x20; - Checks every tool call against the tool's `allowed\_roles`.
 
-&#x20; - If `requires\_approval` is enabled, verifies that the tool name is listed in `ctx.metadata\["domain3\_approved\_actions"]`.
+&#x20; - If `requires\_approval` is true, needs an ID from `approval\_store.issue(user, tool, arguments)` in `metadata\["domain3\_approval\_ids"]`. It is single-use, lasts at most 300 seconds and matches the exact user, tool and arguments.
 
 \- \*\*Verdict behavior:\*\*
 
@@ -142,13 +142,17 @@ Known limits: if an earlier control blocks the request, the pipeline skips PL-00
 
 &#x20; - `escalate` (risk `0.7`): Role is permitted, but required human approval is missing.
 
+\- \*\*Fail closed:\*\* malformed calls, invalid policy and internal errors block.
+
+\- \*\*Known limits:\*\* no login system is included; approvals are in one process's memory; an approval is used when PL-003 passes, even if a later control stops the request; the tool runner must execute only the checked calls; nested calls made inside a tool are not seen.
+
 \- \*\*Example scenarios:\*\*
 
 &#x20; - `delete\_file` invoked by role `"user"` $\\rightarrow$ `block`
 
 &#x20; - `send\_email` invoked by role `"user"` without human approval $\\rightarrow$ `escalate`
 
-&#x20; - `send\_email` with approval in `domain3\_approved\_actions` $\\rightarrow$ `pass`
+&#x20; - `send\_email` with a matching ID in `domain3\_approval\_ids` $\\rightarrow$ `pass`
 
 
 

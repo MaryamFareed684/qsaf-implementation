@@ -87,6 +87,10 @@ command_tracking:
 sensitive_tool_gate:
   enabled: true
   default_role: "user"
+  known_roles: ["user", "analyst", "admin"]
+  # DEMO ONLY: believes metadata["domain3_user_role"]. In a real deployment set this to
+  # false and register trust.set_role_provider() backed by your login system.
+  trust_metadata_role: true
   sensitive_tools:
     delete_file:
       allowed_roles: ["admin"]
