@@ -76,7 +76,7 @@ class AutoDisableSA007(Control):
         if not policy.get("enabled", True):
             return self._verdict("pass", 0.0, "Auto-disable disabled in policy.")
 
-        missing = common.missing_policy("auto_disable", policy, ("anomaly_statuses", "disable_risk", "max_anomalies", "missing_input_risk", "warn_risk", "window"))
+        missing = common.missing_policy("auto_disable", policy, ("anomaly_statuses", "disable_risk", "max_anomalies", "warn_risk", "window"))
         if missing:
             return self._verdict("warn", 0.5, missing[0], missing[1])
 
@@ -100,8 +100,10 @@ class AutoDisableSA007(Control):
             if str(v.control_id).startswith("SA-") and v.control_id != self.control_id
         ]
         if not sa_verdicts:
+            # Nothing to judge (another domain blocked first, or the Domain 7 controls did not run): a missing
+            # input is "not evaluated", not a warning about the request. It is not counted towards disabling RAG.
             return self._verdict(
-                "warn", float(policy["missing_input_risk"]),
+                "not_evaluated", 0.0,
                 "No Domain 7 verdicts in ctx.metadata['prior_verdicts']; cannot assess this request.",
                 {"session_id": sid, "rag_disabled": False},
             )

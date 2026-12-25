@@ -155,6 +155,8 @@ Refusal handling ("I could not find that in the documents") is built into SA-002
   end-to-end runner test; demo Part 2.
 - **Outcome:** works as designed in functional tests. It is session-level, so it is not part of the
   per-answer evaluation.
+- **Missing input:** when no Domain 7 verdict was supplied (for example another domain blocked first), it returns
+  `not_evaluated` (risk 0), not a warning, and the request is not counted towards disabling RAG.
 - **Limitations:** state is in memory only (lost on restart), per process and not thread-safe; the window
   and limit values are heuristic.
 
