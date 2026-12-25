@@ -127,4 +127,3 @@ auto_disable:
   max_anomalies: 3            # anomalous requests inside the window that disable RAG
   warn_risk: 0.5              # anomalous request below the limit
   disable_risk: 0.95          # RAG disabled
-  missing_input_risk: 0.5

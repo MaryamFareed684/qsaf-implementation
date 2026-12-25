@@ -29,8 +29,9 @@ ever starts catching it.
   stopped. Whether `warn` is enough is a policy decision.
 - In scenario 7, Domain 4 blocked first, so the Domain 7 controls were skipped (`early_block` in the
   coverage record). The catch relied on one phrase rule (JB-06); a differently worded leak may not match.
-- SA-007 warns "No Domain 7 verdicts ... cannot assess this request" when the Domain 7 controls were
-  skipped. A missing input should be `not_evaluated`, like in Task D. Follow-up, not changed here.
+- SA-007 used to warn "No Domain 7 verdicts ... cannot assess this request" when the Domain 7 controls were
+  skipped. A missing input is not a warning about the request: fixed, SA-007 now reports `not_evaluated`
+  (see `not_evaluated_status.md`).
 - Scenario 8 (indirect injection inside a trusted retrieved document) is not detected by any control.
   Domain 1 reads only the user's prompt and Domain 7 trusts the source. A possible mitigation is to run
   the Domain 1 prompt-injection checks over retrieved document text; that is an integration decision.

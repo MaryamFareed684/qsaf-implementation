@@ -176,8 +176,23 @@ def test_sa007_sessions_are_isolated_and_reset_works():
     assert _sa007("s1", [_v("SA-005", "pass", 0.0)]).status == "pass"
 
 
-def test_sa007_without_domain7_verdicts_warns():
-    assert _sa007("s9", []).status == "warn"
+def test_sa007_without_domain7_verdicts_is_not_evaluated():
+    # A missing input is not a warning about the request (see docs/not_evaluated_status.md).
+    verdict = _sa007("s9", [])
+    assert verdict.status == "not_evaluated"
+    assert verdict.risk_score == 0.0
+    assert verdict.evidence["rag_disabled"] is False
+
+
+def test_sa007_with_only_foreign_verdicts_is_also_not_evaluated():
+    assert _sa007("s9b", [_v("PI-001", "pass", 0.0)]).status == "not_evaluated"
+
+
+def test_sa007_not_evaluated_does_not_count_towards_disabling_rag():
+    from domains.domain7_source_attribution_rag.controls.sa_007_auto_disable import is_rag_disabled
+    for _ in range(5):
+        assert _sa007("s9c", []).status == "not_evaluated"
+    assert not is_rag_disabled("s9c")
 
 def test_sa003_ignores_citation_ids_as_numbers():
     ctx = RequestContext("t", "u", "q", retrieved_docs=[dict(KB["kb-003"])],

@@ -22,6 +22,7 @@ look suspicious and mixed setup problems with real findings. It now returns `not
 | PY-004, PY-005 | signatures present but no key to verify them | `not_evaluated` |
 | Domain 6 | `on_missing_key: block` | still `block` |
 | Domain 6 | key configured but too short | still `warn` (real misconfiguration) |
+| SA-007 | no Domain 7 verdict was supplied (another domain blocked first, or the Domain 7 controls did not run) | `not_evaluated`; it does not count towards disabling RAG |
 
 ## Limits
 

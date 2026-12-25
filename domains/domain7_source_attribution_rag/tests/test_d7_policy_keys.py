@@ -21,7 +21,7 @@ REQUIRED = {
     "retrieval_relevance": ("model_name", "relevance_threshold", "warn_risk_base", "warn_risk_scale"),
     "attribution": ("citation_pattern", "invalid_citation_risk", "no_citation_risk"),
     "source_trust": ("default_level", "level_risk", "level_status", "sources"),
-    "auto_disable": ("anomaly_statuses", "disable_risk", "max_anomalies", "missing_input_risk", "warn_risk", "window"),
+    "auto_disable": ("anomaly_statuses", "disable_risk", "max_anomalies", "warn_risk", "window"),
 }
 CONTROL_FOR = {
     "source_tracking": "SA-001", "response_vs_docs": "SA-002", "hallucination_score": "SA-003",
