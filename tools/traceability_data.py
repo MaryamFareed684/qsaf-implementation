@@ -73,7 +73,7 @@ CONTROL_BOOK = {
 DOMAIN_EVALUATION = {
     "domain1_prompt_injection": "dev and fresh prompt sets (20 fresh prompts, 3 runs); small, written by the control author",
     "domain2_role_context": "dev set (47 items) and fresh set (20 items); small, written by the control author",
-    "domain3_plugin_abuse": "49 domain tests and 10 demo scenarios; stronger evaluation requested by the supervisor, not done yet",
+    "domain3_plugin_abuse": "domain tests and a dev evaluation set (52 attacks, 41 benign, written by the control author; domains/domain3_plugin_abuse/evaluation_report_dev.md); the independent fresh set has not been run",
     "domain4_output_risk": "domain tests and demo scenarios; stronger evaluation requested by the supervisor, not done yet",
     "domain6_payload_integrity": "unit tests and 16 standalone scenarios (tests/payloads.csv); no separate dev or fresh evaluation set",
     "domain7_source_attribution_rag": "dev set (60 examples) and fresh set (52 examples); small, one author; real-LLM check still open",
