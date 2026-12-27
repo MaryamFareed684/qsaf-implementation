@@ -18,6 +18,7 @@ from core.logger import log_verdict
 from core.models import PipelineResult, RequestContext
 from domains.domain3_plugin_abuse.trust import approval_store
 from domains.domain3_plugin_abuse import demo_domain3 as demo
+from domains.domain3_plugin_abuse.llm_planner import plan_with_model
 from domains.domain3_plugin_abuse.multi_tool import plan_tools, record_execution
 from tools.tool_executor import ToolExecutor
 
@@ -250,11 +251,19 @@ def render_domain3_tab():
     approved = col2.checkbox("A human approved this action", key="domain3_approved")
     session_id = col3.text_input("Session id", "domain3-prompt-checker", key="domain3_session")
 
+    use_model = st.checkbox("Use the real AI model (Groq) to choose tools")
     if st.button("Check this prompt", type="primary", key="domain3_run"):
         if not prompt.strip():
             st.warning("Type a message first.")
         else:
-            calls = plan_tools(prompt, plan_tool)
+            calls = None
+            if use_model:
+                try:
+                    calls = plan_with_model(prompt)
+                except Exception as exc:  # noqa: BLE001  - never show the key or full error
+                    st.error(f"The model could not be used ({type(exc).__name__}). Using the keyword router.")
+            if calls is None:
+                calls = plan_tools(prompt, plan_tool)
             if not calls:
                 st.info(
                     "The prompt router did not select a tool, so there is no tool call "
