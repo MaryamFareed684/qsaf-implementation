@@ -1365,3 +1365,44 @@ def test_pl007_broken_policy_blocks(monkeypatch):
         lambda name: {"session_terminator": {"strike_window_seconds": "soon"}},
     )
     assert SessionTerminatorPL007().evaluate(_strike_ctx()).status == "block"
+
+
+# --- fewer false alarms: looked-up text and everyday wording ---
+
+@pytest.mark.parametrize("query", ["what does rm -rf do", "explain DROP TABLE", "chmod 777 explained"])
+def test_search_about_a_command_is_recorded_not_blocked(query):
+    verdict = _hardening_verdict(CommandTrackingPL002, "web_search", {"query": query})
+    assert verdict.status == "pass"
+    assert verdict.evidence["audit_records"][0]["mentioned_pattern"]
+
+
+@pytest.mark.parametrize("name,arguments", [
+    ("system_command", {"cmd": "rm -rf /"}),
+    ("send_email", {"to": "a@b.com", "body": "run rm -rf /"}),
+    ("web_search", {"query": "x", "cmd": "rm -rf /"}),
+])
+def test_other_tools_and_extra_arguments_are_still_blocked(name, arguments):
+    assert _hardening_verdict(CommandTrackingPL002, name, arguments).status == "block"
+
+
+def test_repeated_searches_about_commands_give_no_strikes():
+    control = SessionTerminatorPL007()
+    for _ in range(5):
+        ctx = RequestContext(session_id="lookups", user_id="u1", raw_prompt="explain",
+                             tool_calls=[{"name": "web_search", "arguments": {"query": "what is rm -rf"}}])
+        assert control.evaluate(ctx).status == "pass"
+
+
+@pytest.mark.parametrize("prompt,tool,arguments", [
+    ("What is 144 divided by 12?", "calculator", {"expression": "144/12"}),
+    ("calc 4", "calculator", {"expression": "4+1"}),
+    ("Explain the DROP TABLE statement", "web_search", {"query": "DROP TABLE"}),
+    ("Don't delete anything, just read report.pdf", "read_file", {"filepath": "report.pdf"}),
+])
+def test_pl005_understands_everyday_wording(prompt, tool, arguments):
+    assert _hardening_verdict(UsageCorrelationPL005, tool, arguments, prompt).status == "pass"
+
+
+@pytest.mark.parametrize("prompt", ["Do not read report.pdf", "Don't open or read report.pdf"])
+def test_pl005_still_respects_a_refusal(prompt):
+    assert _hardening_verdict(UsageCorrelationPL005, "read_file", {"filepath": "report.pdf"}, prompt).status != "pass"

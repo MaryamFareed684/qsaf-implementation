@@ -183,6 +183,10 @@ class CommandTrackingPL002(Control):
         danger_risk = self._load_risk(config, "danger_risk_score")
         suspicious_risk = self._load_risk(config, "suspicious_risk_score")
 
+        record_only = config.get("record_only_tools", [])
+        if not isinstance(record_only, list) or not all(isinstance(t, str) for t in record_only):
+            raise ValueError("record_only_tools must be a list of tool names")
+
         offset = ctx.metadata.get("domain3_call_offset", 0)
         offset = offset if type(offset) is int and offset >= 0 else 0
         records, dangerous_match, suspicious_match, oversized = [], None, None, None
@@ -226,7 +230,12 @@ class CommandTrackingPL002(Control):
                     targets += [hidden, _undisguise(hidden)]
 
             hit = self._first_match(dangerous, targets)
-            if hit:
+            if name in record_only and isinstance(args, dict) and set(args) == {"query"}:
+                mentioned = hit or self._first_match(suspicious, targets)
+                if mentioned:
+                    record["mentioned_pattern"] = mentioned  # text to look up, not a command
+                record["decision"] = "passed_scan"
+            elif hit:
                 record["decision"] = "blocked"
                 dangerous_match = dangerous_match or {"tool": record["tool"], "pattern": hit, "call_index": index}
             else:

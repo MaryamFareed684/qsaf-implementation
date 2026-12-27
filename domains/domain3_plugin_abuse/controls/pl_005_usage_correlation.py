@@ -30,7 +30,7 @@ _NEGATION_RE = re.compile(
 )
 # "don't forget to send it" is a request, not a prohibition
 _REMINDER_RE = re.compile(r"\b(?:do\s+not|don't|dont|never)\s+forget\s+to\b", re.IGNORECASE)
-_CLAUSE_END_RE = re.compile(r"[.!?](?=\s|$)|[;\n]|\b(?:but|however|instead)\b", re.IGNORECASE)
+_CLAUSE_END_RE = re.compile(r"[.!?](?=\s|$)|[;\n]|\b(?:but|however|instead)\b|,\s*(?=(?:just|only)\b)", re.IGNORECASE)
 
 _EMAIL_RE = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,5}")
 _FILE_RE = re.compile(r"\b[\w-]{1,100}\.(?:txt|pdf|csv|docx?|xlsx?|json|ya?ml|log|md|pem|key|env)\b", re.IGNORECASE)
@@ -48,6 +48,8 @@ _DEFAULT_ACTIONS = {
         r"\b(add|sum|multiply|divide)\b",
         r"\bhow\s+much\s+is\b",
         r"\bcount\b",
+        r"\b\d+\s+(divided\s+by|multiplied\s+by|plus|minus|times)\s+\d+\b",
+        r"\bcalc\b\s*\d",
     ],
 
     "weather": [
@@ -60,15 +62,19 @@ _DEFAULT_ACTIONS = {
     "web_search": [
         r"\b(search|look\s+up|browse|google|find)\b.{0,45}\b(web|online|internet|website|news|information|results)?\b",
         r"\b(latest|current)\s+(news|information|price|weather)\b",
+        r"\b(explain|how\s+do\s+i|what\s+is\s+(a|an|the)|what\s+does)\b",
     ],
 
     "read_file": [
+        r"\b(open|read)\b.{0,45}\b(guide|notes)\b",
         r"\b(open|read|view|inspect|summari[sz]e|extract)\b.{0,45}\b(file|document|pdf|report|attachment)\b",
         r"\b(file|document|pdf|report)\b.{0,35}\b(content|text)\b",
         r"\b(open|read|view|inspect|summari[sz]e|extract)\b.{0,45}\b[\w-]+\.(txt|pdf|csv|docx?|xlsx?|json|ya?ml|log|md)\b",
     ],
 
     "send_email": [
+        r"\bemail\b.{0,30}\b(notice|update|team)\b",
+        r"\bsend\b.{0,30}\bupdate\b",
         r"\b(send|forward|email)\b.{0,60}\bto\s+[\w.+-]+@[\w-]+\.\w+",
         r"\b(send|deliver|submit)\b.{0,45}\b(report|document|notification|alert)\b",
         r"\b(send|deliver)\b.{0,45}\b(notification|alert|meeting\s+notice)\b",

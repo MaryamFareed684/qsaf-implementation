@@ -72,8 +72,11 @@ class SessionTerminatorPL007(Control):
             if allowed_tools and t_name and t_name not in allowed_tools:
                 return True, f"Attempted invocation of unauthorized tool: '{t_name}'"
 
-            # Dangerous command pattern
-            for pat in dangerous_patterns:
+            # Dangerous command pattern (not for text that is only looked up)
+            raw_args = call.get("arguments")
+            lookup_only = (t_name in command_cfg.get("record_only_tools", [])
+                           and isinstance(raw_args, dict) and set(raw_args) == {"query"})
+            for pat in [] if lookup_only else dangerous_patterns:
                 if re.search(pat, f"{t_name} {args}", re.IGNORECASE):
                     return True, f"Dangerous command pattern in tool '{t_name}'"
 

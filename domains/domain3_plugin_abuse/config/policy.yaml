@@ -56,6 +56,10 @@ tool_whitelist:
   violation_risk_score: 0.9
 
 command_tracking:
+  # These tools only look text up and do not run it. A command mentioned in their
+  # query is recorded but not blocked, and gives PL-007 no strike. Trade-off: list
+  # a tool here only if it can never execute or deliver its query.
+  record_only_tools: ["web_search"]
   enabled: true
   dangerous_patterns:
     - "\\brm\\s+(?:-[a-zA-Z-]+\\s+)*(?:-[a-zA-Z]*[rf][a-zA-Z]*|--recursive|--force)"
