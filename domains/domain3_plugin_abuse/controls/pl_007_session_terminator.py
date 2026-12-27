@@ -7,10 +7,15 @@ Tracks security strikes and persistent violations across a user session.
 Issues warnings upon reaching warning thresholds and triggers immediate
 session termination (status="block", risk_score=1.0, terminate_session=True)
 when cumulative strikes exceed the critical limit within the configured window.
+
+A terminated session stays terminated (policy: stay_terminated). Times come from
+the server clock. A broken policy or an internal error blocks (fail closed).
+Strikes are held in the memory of one process and are lost on restart.
 """
 
-import time
 import re
+import threading
+import time
 from typing import Optional
 from core.control_base import Control
 from core.models import RequestContext, Verdict
@@ -27,10 +32,14 @@ class SessionTerminatorPL007(Control):
         super().__init__()
         # In-memory strike tracking: session_id -> list of strike timestamps
         self._strikes: dict[str, list[float]] = {}
+        self._terminated: set[str] = set()
+        self._lock = threading.RLock()
 
     def reset_history(self):
         """Helper for test isolation."""
-        self._strikes.clear()
+        with self._lock:
+            self._strikes.clear()
+            self._terminated.clear()
 
     def _is_breach(self, ctx: RequestContext, policy: dict) -> tuple[bool, str]:
         """Detect whether the current request constitutes a security breach."""
@@ -78,6 +87,20 @@ class SessionTerminatorPL007(Control):
         return False, ""
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
+        try:
+            with self._lock:  # one update at a time
+                return self._decide(ctx)
+        except Exception as exc:  # noqa: BLE001
+            return Verdict(
+                control_id=self.control_id,
+                domain=self.domain,
+                status="block",
+                risk_score=1.0,
+                reason="Session check could not run; blocking the request.",
+                evidence={"exception_type": type(exc).__name__},
+            )
+
+    def _decide(self, ctx: RequestContext) -> Verdict:
         policy = load_domain_policy("domain3_plugin_abuse")
         config = policy.get("session_terminator", {})
 
@@ -97,8 +120,29 @@ class SessionTerminatorPL007(Control):
         terminate_risk = float(config.get("terminate_risk_score", 1.0))
         warn_risk = float(config.get("warn_risk_score", 0.7))
 
-        session_id = ctx.session_id or "anonymous_session"
+        stay_terminated = config.get("stay_terminated", True)
+        if not isinstance(stay_terminated, bool):
+            raise ValueError("stay_terminated must be true or false")
+        if not 1 <= warn_strikes <= terminate_strikes or not window_seconds > 0:
+            raise ValueError("strike limits or window are invalid")
+
+        # without a session id, count per user so different users do not share strikes
+        session_id = ctx.session_id or f"no-session:{ctx.user_id or 'anonymous'}"
         now = time.time()
+
+        if stay_terminated and session_id in self._terminated:
+            return Verdict(
+                control_id=self.control_id,
+                domain=self.domain,
+                status="block",
+                risk_score=terminate_risk,
+                reason=f"Session '{session_id}' was already terminated. Start a new session.",
+                evidence={"session_id": session_id, "terminate_session": True},
+            )
+
+        # forget sessions with no strike inside the window
+        for key in [k for k, s in self._strikes.items() if not s or s[-1] < now - window_seconds]:
+            del self._strikes[key]
 
         # Prune strikes outside the window
         cutoff = now - window_seconds
@@ -117,6 +161,7 @@ class SessionTerminatorPL007(Control):
 
         # Termination threshold reached (Block)
         if count >= terminate_strikes:
+            self._terminated.add(session_id)
             return Verdict(
                 control_id=self.control_id,
                 domain=self.domain,

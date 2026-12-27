@@ -10,7 +10,8 @@ limits are exceeded.
 """
 
 import math
-from typing import Optional
+import threading
+from typing import Any, Optional
 from core.control_base import Control
 from core.models import RequestContext, Verdict
 from core.policy_loader import load_domain_policy
@@ -23,147 +24,158 @@ class ToolAnomalyPL004(Control):
 
     def __init__(self):
         super().__init__()
-        # In-memory history per tool: tool_name -> list of durations (ms)
+        # In-memory history per tool: recent NORMAL durations (ms) only
         self._history: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
 
     def reset_history(self):
         """Helper for test isolation."""
-        self._history.clear()
+        with self._lock:
+            self._history.clear()
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
-        policy = load_domain_policy("domain3_plugin_abuse")
-        config = policy.get("tool_anomaly", {})
-
-        if not config.get("enabled", True):
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="pass",
-                risk_score=0.0,
-                reason="Tool execution anomaly detection disabled by policy.",
-                evidence={},
+        # If the check itself cannot run (bad policy, internal error), block.
+        try:
+            return self._decide(ctx)
+        except Exception as exc:  # noqa: BLE001
+            return self._verdict(
+                "block", 0.95,
+                "Tool timing check could not run; blocking the request.",
+                {"exception_type": type(exc).__name__},
             )
 
-        tool_calls = ctx.tool_calls or []
-        if not tool_calls:
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="pass",
-                risk_score=0.0,
-                reason="No tool calls requested in execution context.",
-                evidence={},
-            )
-
-        max_expected_map = config.get("max_expected_ms", {})
-        z_threshold = float(config.get("z_score_threshold", 3.0))
-        min_samples = int(config.get("min_samples", 10))
-        hard_limit_ms = float(config.get("hard_limit_ms", 10000))
-        hard_limit_risk = float(config.get("hard_limit_risk_score", 0.95))
-        z_score_risk = float(config.get("z_score_risk_score", 0.65))
-        expected_max_risk = float(config.get("expected_max_risk_score", 0.5))
-
-        checked_calls = []
-        for idx, call in enumerate(tool_calls):
-            if not isinstance(call, dict):
-                continue
-
-            tool_name = call.get("name", "unknown")
-            duration_ms = call.get("duration_ms")
-
-            # If duration is missing, we cannot judge timing anomaly (safe pass per QSAF design)
-            if duration_ms is None:
-                checked_calls.append({"tool": tool_name, "status": "no_duration"})
-                continue
-
-            try:
-                duration = float(duration_ms)
-            except (ValueError, TypeError):
-                continue
-
-            checked_calls.append({"tool": tool_name, "duration_ms": duration})
-
-            # Check 1: Hard safety limit (Block)
-            if duration > hard_limit_ms:
-                return Verdict(
-                    control_id=self.control_id,
-                    domain=self.domain,
-                    status="block",
-                    risk_score=hard_limit_risk,
-                    reason=(
-                        f"Tool '{tool_name}' execution time ({duration:.1f} ms) exceeded "
-                        f"hard safety limit ({hard_limit_ms:.1f} ms)."
-                    ),
-                    evidence={
-                        "tool": tool_name,
-                        "duration_ms": duration,
-                        "hard_limit_ms": hard_limit_ms,
-                        "call_index": idx,
-                    },
-                )
-
-            # Check 2: Statistical Z-Score Anomaly (Warn)
-            history = self._history.setdefault(tool_name, [])
-            if len(history) >= min_samples:
-                mean = sum(history) / len(history)
-                variance = sum((x - mean) ** 2 for x in history) / len(history)
-                std_dev = math.sqrt(variance)
-
-                if std_dev > 0.001:
-                    z_score = (duration - mean) / std_dev
-                    if z_score > z_threshold:
-                        history.append(duration)
-                        return Verdict(
-                            control_id=self.control_id,
-                            domain=self.domain,
-                            status="warn",
-                            risk_score=z_score_risk,
-                            reason=(
-                                f"Execution time anomaly detected for tool '{tool_name}': "
-                                f"duration {duration:.1f} ms is {z_score:.2f} standard deviations "
-                                f"above baseline (mean: {mean:.1f} ms, threshold: {z_threshold})."
-                            ),
-                            evidence={
-                                "tool": tool_name,
-                                "duration_ms": duration,
-                                "mean_ms": round(mean, 2),
-                                "std_dev_ms": round(std_dev, 2),
-                                "z_score": round(z_score, 2),
-                                "sample_count": len(history),
-                            },
-                        )
-
-            # Check 3: Configured Expected Maximum Duration (Warn)
-            expected_max = max_expected_map.get(tool_name)
-            if expected_max is not None and duration > float(expected_max):
-                history.append(duration)
-                return Verdict(
-                    control_id=self.control_id,
-                    domain=self.domain,
-                    status="warn",
-                    risk_score=expected_max_risk,
-                    reason=(
-                        f"Tool '{tool_name}' execution time ({duration:.1f} ms) exceeded "
-                        f"expected baseline maximum ({float(expected_max):.1f} ms)."
-                    ),
-                    evidence={
-                        "tool": tool_name,
-                        "duration_ms": duration,
-                        "max_expected_ms": expected_max,
-                    },
-                )
-
-            # Record baseline sample
-            history.append(duration)
-
+    def _verdict(self, status: str, risk: float, reason: str, evidence: dict) -> Verdict:
         return Verdict(
             control_id=self.control_id,
             domain=self.domain,
-            status="pass",
-            risk_score=0.0,
-            reason=f"All {len(checked_calls)} tool call duration(s) within normal limits.",
-            evidence={"inspected_durations": checked_calls},
+            status=status,
+            risk_score=risk,
+            reason=reason,
+            evidence=evidence,
         )
+
+    @staticmethod
+    def _number(value: Any, name: str, low: float = 0.0, high: float = float("inf")) -> float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} must be a number")
+        if not (math.isfinite(value) and low <= value <= high):
+            raise ValueError(f"{name} is out of range")
+        return float(value)
+
+    @staticmethod
+    def _duration(value: Any) -> Optional[float]:
+        """The duration in ms, or None if it is not a usable number."""
+        if isinstance(value, bool):
+            return None
+        try:
+            duration = float(value)
+        except (ValueError, TypeError, OverflowError):
+            return None
+        return duration if math.isfinite(duration) and duration >= 0 else None
+
+    def _decide(self, ctx: RequestContext) -> Verdict:
+        config = load_domain_policy("domain3_plugin_abuse").get("tool_anomaly", {})
+
+        enabled = config.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be true or false")
+        if not enabled:
+            return self._verdict("pass", 0.0, "Tool execution anomaly detection disabled by policy.", {})
+
+        tool_calls = ctx.tool_calls or []
+        if not tool_calls:
+            return self._verdict("pass", 0.0, "No tool calls requested in execution context.", {})
+
+        num = self._number
+        limits = {
+            name.strip().casefold(): num(ms, "max_expected_ms")
+            for name, ms in config.get("max_expected_ms", {}).items()
+        }
+        z_threshold = num(config.get("z_score_threshold", 3.0), "z_score_threshold", 0.1)
+        min_samples = int(num(config.get("min_samples", 10), "min_samples", 1))
+        window = int(num(config.get("history_window", 100), "history_window", min_samples))
+        min_std = num(config.get("min_std_ms", 100), "min_std_ms", 0.001)
+        hard_limit = num(config.get("hard_limit_ms", 10000), "hard_limit_ms", 1)
+        hard_risk = num(config.get("hard_limit_risk_score", 0.95), "hard_limit_risk_score", 0, 1)
+        z_risk = num(config.get("z_score_risk_score", 0.65), "z_score_risk_score", 0, 1)
+        max_risk = num(config.get("expected_max_risk_score", 0.5), "expected_max_risk_score", 0, 1)
+
+        checked, findings = [], []  # finding: (status, risk, reason, evidence)
+        # Every call is checked; the most severe finding is returned at the end.
+        for idx, call in enumerate(tool_calls):
+            name = call.get("name") if isinstance(call, dict) else None
+            if not isinstance(name, str) or not name.strip():
+                findings.append(("warn", z_risk, "Malformed tool call: timing cannot be checked.",
+                                 {"call_index": idx}))
+                continue
+            name = name.strip()
+            raw = call.get("duration_ms")
+            if raw is None:  # not measured yet, for example the tool has not run
+                checked.append({"tool": name, "status": "no_duration"})
+                continue
+            duration = self._duration(raw)
+            if duration is None:
+                findings.append(("warn", z_risk, f"Tool '{name}' reported an invalid duration.",
+                                 {"tool": name, "call_index": idx}))
+                continue
+
+            checked.append({"tool": name, "duration_ms": duration})
+            evidence = {"tool": name, "duration_ms": duration, "call_index": idx}
+            if duration > hard_limit:
+                findings.append((
+                    "block", hard_risk,
+                    f"Tool '{name}' execution time ({duration:.1f} ms) exceeded "
+                    f"hard safety limit ({hard_limit:.1f} ms).",
+                    {**evidence, "hard_limit_ms": hard_limit},
+                ))
+                continue
+
+            key = name.casefold()
+            with self._lock:
+                history = self._history.setdefault(key, [])
+                finding = None
+                if len(history) >= min_samples:
+                    mean = sum(history) / len(history)
+                    std = math.sqrt(sum((x - mean) ** 2 for x in history) / len(history))
+                    # floor: a very steady history must not switch the check off
+                    z_score = (duration - mean) / max(std, min_std)
+                    if z_score > z_threshold:
+                        finding = (
+                            "warn", z_risk,
+                            f"Execution time anomaly detected for tool '{name}': duration "
+                            f"{duration:.1f} ms is far above the baseline (mean: {mean:.1f} ms).",
+                            {**evidence, "mean_ms": round(mean, 2), "std_dev_ms": round(std, 2),
+                             "z_score": round(z_score, 2), "sample_count": len(history)},
+                        )
+                if finding is None and key in limits and duration > limits[key]:
+                    finding = (
+                        "warn", max_risk,
+                        f"Tool '{name}' execution time ({duration:.1f} ms) exceeded "
+                        f"expected baseline maximum ({limits[key]:.1f} ms).",
+                        {**evidence, "max_expected_ms": limits[key]},
+                    )
+                if finding:
+                    findings.append(finding)  # slow calls never enter the baseline
+                else:
+                    history.append(duration)
+                    del history[:-window]
+
+        if findings:
+            status, risk, reason, evidence = max(findings, key=lambda f: (f[0] == "block", f[1]))
+            return self._verdict(status, risk, reason, {**evidence, "findings": len(findings)})
+        measured = sum("duration_ms" in item for item in checked)
+        missing = len(checked) - measured
+        if not missing:
+            evaluation, reason = "evaluated", f"All {measured} tool call duration(s) within normal limits."
+        elif not measured:
+            evaluation = "not_evaluated"
+            reason = f"Execution time not evaluated: no duration reported for {missing} tool call(s)."
+        else:
+            evaluation = "partly_evaluated"
+            reason = (f"{measured} tool call duration(s) within normal limits; "
+                      f"{missing} not evaluated (no duration).")
+        return self._verdict("pass", 0.0, reason,
+                             {"evaluation": evaluation, "inspected_durations": checked})
 
 
 if __name__ == "__main__":
@@ -218,4 +230,3 @@ if __name__ == "__main__":
     )
     v4 = control.evaluate(ctx_outlier)
     print(f"Test 4 (Statistical anomaly): {v4.status.upper()} (risk: {v4.risk_score}) - {v4.reason}")
-

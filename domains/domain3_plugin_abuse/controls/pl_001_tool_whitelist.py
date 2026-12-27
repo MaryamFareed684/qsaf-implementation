@@ -230,6 +230,9 @@ class ToolWhitelistPL001(Control):
         The program that opens the file must still open it safely, because a
         shortcut could be changed between this check and the actual read.
         """
+        # encoded (%2e%2e) or control characters could be read differently by the file opener
+        if "%" in value or any(ord(ch) < 32 for ch in value):
+            return False
         path = value.replace("\\", "/")
         if path.startswith(("/", "~")) or ":" in path or ".." in path.split("/"):
             return False

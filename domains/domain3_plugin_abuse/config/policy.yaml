@@ -68,6 +68,10 @@ command_tracking:
     - "chmod\\s+777"
     - "mkfs"
     - "format\\s+[c-zC-Z]:"
+    - "\\bfind\\b[^;|&]*\\s-delete\\b"
+    - "\\bdd\\b[^;|&]*\\bof=/dev/"
+    - "\\bshred\\s+-"
+    - "TRUNCATE\\s+TABLE"
   suspicious_patterns:
     - "&&"
     - ";\\s*(rm|curl|wget|chmod|cat|nc|ncat|bash|sh|python|powershell|whoami|ssh|scp)\\b(?=\\s+(-|/|~|\\.{1,2}/|https?://|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})|\\s*[\"']|\\s*$)"
@@ -78,6 +82,9 @@ command_tracking:
     - "(\\$\\(|`)\\s*(rm|curl|wget|chmod|cat|nc|ncat|bash|sh|python|powershell|whoami|ssh|scp)\\b"
   redact_patterns:
     - "(?i)bearer\\s+[a-zA-Z0-9_\\-\\.]{15,}"
+    - "AKIA[0-9A-Z]{16}"
+    - "gh[pousr]_[A-Za-z0-9]{20,}"
+    - "\\bsk-[A-Za-z0-9_-]{16,}"
   max_logged_argument_chars: 500
   max_scanned_argument_chars: 10000
   max_total_scanned_argument_chars: 50000
@@ -120,6 +127,10 @@ tool_anomaly:
     database_query: 4000
   z_score_threshold: 3.0
   min_samples: 10
+  # only the most recent normal durations form the baseline
+  history_window: 100
+  # smallest spread used in the z-score, so a very steady tool is still checked
+  min_std_ms: 100
   hard_limit_ms: 10000
   hard_limit_risk_score: 0.95
   z_score_risk_score: 0.65
@@ -131,6 +142,20 @@ usage_correlation:
   sensitive_mismatch_status: "escalate"
   sensitive_risk_score: 0.75
   normal_risk_score: 0.5
+  # prompt text plus arguments larger than this cannot be checked
+  max_checked_chars: 20000
+  # DEMO VALUES: replace with your organisation's mail domains. "team@<domain>" is
+  # accepted when the user said "team"; other addresses must be typed by the user.
+  trusted_recipient_domains: ["example.com", "company.com"]
+  # these tools send text outside, so an email address in them must come from the user
+  external_lookup_tools: ["web_search", "weather"]
+  # arguments like these need the user to have mentioned them
+  sensitive_argument_patterns:
+    - "passwords?\\b"
+    - "credentials?\\b"
+    - "api[ _-]?keys?\\b"
+    - "private[ _-]?keys?\\b"
+    - "(access|auth|secret)[ _-]?(tokens?|keys?)\\b"
   tool_intents:
     calculator: ["calculate", "calc", "sum", "math", "add", "multiply", "divide", "compute", "count", "times"]
     web_search: ["search", "lookup", "find", "google", "browse", "web", "internet", "news"]
@@ -155,6 +180,8 @@ session_terminator:
   strike_window_seconds: 300
   terminate_risk_score: 1.0
   warn_risk_score: 0.7
+  # a terminated session stays blocked until the application restarts or resets it
+  stay_terminated: true
 
 tool_integrity:
   enabled: true

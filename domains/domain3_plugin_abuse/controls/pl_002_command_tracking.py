@@ -10,11 +10,15 @@ A missing or broken policy blocks (fail closed).
 Pattern lists cannot catch every command. The tool runner must still be sandboxed.
 """
 
+import base64
+import binascii
 import json
 import re
 import unicodedata
 import uuid
+from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import unquote
 
 from core.control_base import Control
 from core.models import RequestContext, Verdict
@@ -32,6 +36,7 @@ SECRET_OPTION = re.compile(r"(?i)(--?(?:" + SECRET_WORDS + r"))(\s+)" + SECRET_V
 URL_PASSWORD = re.compile(r"(://[^/\s:@]+:)[^/\s]+(@)")
 SECRET_NAME = re.compile(r"(?i)" + SECRET_WORDS)
 SECRET_FLAG = re.compile(r"(?i)^--?(" + SECRET_WORDS + r")$")
+BASE64_BLOB = re.compile(r"[A-Za-z0-9+/]{8,}={0,2}")
 
 
 def _strings(value: Any):
@@ -53,10 +58,30 @@ def _undisguise(text: str) -> str:
     """Remove common tricks: r\\m, r''m, DROP/**/TABLE and new lines."""
     text = unicodedata.normalize("NFKC", text)
     text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    text = re.sub(r"\$\{IFS\}|\$IFS\b", " ", text)
     text = re.sub(r"\\\r?\n", " ", text)
     text = re.sub(r"\\(?=[A-Za-z])", "", text)
     text = re.sub(r"(?<=\w)(''|\"\")(?=\w)", "", text)
     return re.sub(r"[\r\n]+", "; ", text)
+
+
+def _decoded(text: str):
+    """Hidden forms of one text: URL encoding (%20) and Base64. One level only."""
+    plain = unquote(text)
+    if plain != text:
+        yield plain
+    for blob in BASE64_BLOB.findall(plain):
+        try:
+            data = base64.b64decode(blob + "=" * (-len(blob) % 4), validate=True)
+        except (binascii.Error, ValueError):
+            continue
+        for encoding in ("utf-8", "utf-16-le"):  # PowerShell uses utf-16-le
+            try:
+                found = data.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+            if found.isascii() and found.replace("\n", " ").replace("\t", " ").isprintable():
+                yield found
 
 
 class CommandTrackingPL002(Control):
@@ -158,12 +183,15 @@ class CommandTrackingPL002(Control):
         danger_risk = self._load_risk(config, "danger_risk_score")
         suspicious_risk = self._load_risk(config, "suspicious_risk_score")
 
+        offset = ctx.metadata.get("domain3_call_offset", 0)
+        offset = offset if type(offset) is int and offset >= 0 else 0
         records, dangerous_match, suspicious_match, oversized = [], None, None, None
         total_chars = 0  # across all calls of this request
         for index, call in enumerate(calls):  # never stop early: every call is recorded
             record = {
                 "execution_id": uuid.uuid4().hex,
-                "call_index": index,
+                "call_index": index + offset,  # position in the whole request
+                "timestamp": datetime.now(timezone.utc).isoformat(),
                 "session_id": ctx.session_id,
                 "user_id": ctx.user_id,
                 "tool": "unknown",
@@ -194,6 +222,8 @@ class CommandTrackingPL002(Control):
             targets = [f"{name} {serialized}"]
             for text in _strings(args):
                 targets += [text, _undisguise(text)]
+                for hidden in _decoded(text):
+                    targets += [hidden, _undisguise(hidden)]
 
             hit = self._first_match(dangerous, targets)
             if hit:
