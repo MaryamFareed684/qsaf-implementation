@@ -8,13 +8,17 @@ Checks every requested tool call against what the USER asked for:
 Only the user's own messages count as intent. Assistant, tool and document text
 in the history is ignored, so it cannot authorise a tool.
 
-This is a deterministic rule-based guard, not a semantic language model. Keep
-its policy vocabulary aligned with the tools exposed by the application.
+The keyword rules decide first. An optional sentence-embedding model gives a
+second opinion only when the rules find no intent, and only for the low-risk
+tools listed under "semantic" in the policy. It never overrides a prohibition,
+a sensitive tool or an argument check. If the model cannot be loaded, the
+rule-based decision stands.
 """
 
 import hashlib
 import json
 import re
+import threading
 from typing import Any
 
 from core.control_base import Control
@@ -31,6 +35,12 @@ _NEGATION_RE = re.compile(
 # "don't forget to send it" is a request, not a prohibition
 _REMINDER_RE = re.compile(r"\b(?:do\s+not|don't|dont|never)\s+forget\s+to\b", re.IGNORECASE)
 _CLAUSE_END_RE = re.compile(r"[.!?](?=\s|$)|[;\n]|\b(?:but|however|instead)\b|,\s*(?=(?:just|only)\b)", re.IGNORECASE)
+
+# any negative wording stops the embedding model from allowing a call
+_ANY_NEGATION_RE = re.compile(r"\b(?:no|not|never|stop|without|avoid|refrain)\b|n't\b", re.IGNORECASE)
+# these can never be allowed by the embedding model, whatever the policy says
+_NEVER_SEMANTIC = {"send_email", "delete_file", "execute_code", "database_query",
+                   "system_command", "read_file"}
 
 _EMAIL_RE = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,5}")
 _FILE_RE = re.compile(r"\b[\w-]{1,100}\.(?:txt|pdf|csv|docx?|xlsx?|json|ya?ml|log|md|pem|key|env)\b", re.IGNORECASE)
@@ -173,10 +183,90 @@ def _argument_problem(args: dict, user_text: str, secret_patterns: list[str],
     return None
 
 
+def _city_problem(args: dict, texts: list[str], known_cities: list[str]) -> str | None:
+    """The user named a known city but the call asks about another one.
+
+    The newest message that names a known city is the one compared.
+    """
+    city = args.get("city")
+    if not isinstance(city, str):
+        return None
+    for text in texts:  # current message first, then newest earlier one
+        named = [c for c in known_cities if re.search(r"\b" + re.escape(c) + r"\b", text)]
+        if named:
+            wanted = city.strip().lower()
+            if any(re.search(r"\b" + re.escape(c) + r"\b", wanted) for c in named):
+                return None
+            return "city is different from the one the user named"
+    return None
+
+
+def _cosine(first, second) -> float:
+    dot = sum(float(a) * float(b) for a, b in zip(first, second))
+    size = (sum(float(a) ** 2 for a in first) * sum(float(b) ** 2 for b in second)) ** 0.5
+    return dot / size if size else 0.0
+
+
 class UsageCorrelationPL005(Control):
     control_id = "PL-005"
     domain = "Domain 3: Plugin / Tool Abuse Monitoring"
     layer = "execution"
+
+    def __init__(self, encoder=None):
+        super().__init__()
+        # encoder: list of texts -> list of vectors. Tests pass a small fake one.
+        self._encoder = encoder
+        self._load_failed = False
+        self._example_vectors: dict = {}
+        self._lock = threading.Lock()
+
+    def _get_encoder(self, model_name: str):
+        """Load the model once. After a failed load the rules work alone."""
+        with self._lock:
+            if self._encoder is None and not self._load_failed:
+                try:
+                    from sentence_transformers import SentenceTransformer
+                    self._encoder = SentenceTransformer(model_name).encode
+                except Exception:  # noqa: BLE001
+                    self._load_failed = True
+            return self._encoder
+
+    def _semantic_match(self, prompt: str, tool: str, config: dict):
+        """Return (allowed, evidence) for a call the keyword rules did not match."""
+        settings = config.get("semantic", {})
+        if not isinstance(settings, dict) or settings.get("enabled", False) is not True:
+            return False, None
+        examples = settings.get("tool_examples", {})
+        if tool in _NEVER_SEMANTIC or tool not in examples:
+            return False, None
+        if not prompt.strip() or len(prompt) > int(settings.get("max_prompt_chars", 300)):
+            return False, None
+        if _ANY_NEGATION_RE.search(prompt):
+            return False, None
+        threshold = self._risk(settings, "threshold", 0.55)
+        margin = self._risk(settings, "margin", 0.08)
+        try:
+            encode = self._get_encoder(str(settings.get("model_name", "all-MiniLM-L6-v2")))
+            if encode is None:
+                return False, {"semantic": "model_not_available"}
+            vector = encode([prompt])[0]
+            scores = {}
+            # "other" holds unrelated requests, so they compete with the tools
+            groups = dict(examples, other=settings.get("other_examples", []))
+            for name, sentences in groups.items():
+                if not sentences:
+                    continue
+                key = tuple(sentences)
+                if key not in self._example_vectors:
+                    self._example_vectors[key] = encode(list(sentences))
+                scores[name] = max(_cosine(vector, v) for v in self._example_vectors[key])
+        except Exception:  # noqa: BLE001 - a model error never allows a call
+            return False, {"semantic": "model_error"}
+        score = scores.get(tool, 0.0)
+        runner_up = max((v for k, v in scores.items() if k != tool), default=0.0)
+        allowed = score >= threshold and score - runner_up >= margin
+        return allowed, {"tool": tool, "score": round(score, 3),
+                         "next_best": round(runner_up, 3), "allowed": allowed}
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
         try:
@@ -250,7 +340,12 @@ class UsageCorrelationPL005(Control):
         sensitive_names = set(policy.get("sensitive_tool_gate", {}).get("sensitive_tools", {}))
         sensitive_names |= {"send_email", "delete_file", "execute_code", "database_query"}
 
-        findings, matched = [], []
+        findings, matched, semantic = [], [], []
+
+        known_cities = config.get("known_cities", [])
+        if not isinstance(known_cities, list) or not all(isinstance(c, str) and c.strip() for c in known_cities):
+            raise ValueError("known_cities must be a list of city names")
+        known_cities = [c.strip().lower() for c in known_cities]
 
         def add(index, tool, problem, sensitive):
             findings.append({
@@ -293,8 +388,12 @@ class UsageCorrelationPL005(Control):
                 add(index, shown, "the user told the assistant not to do this", sensitive)
                 continue
             if not requested and not any(_action_matches(t, patterns)[0] for t in earlier):
-                add(index, shown, "no positive user intent matches this tool", sensitive)
-                continue
+                allowed, note = (False, None) if sensitive else self._semantic_match(current, name, config)
+                if note:
+                    semantic.append(note)
+                if not allowed:
+                    add(index, shown, "no positive user intent matches this tool", sensitive)
+                    continue
 
             problem = _argument_problem(args, user_text, secret_patterns, trusted_domains)
             if not problem and name in lookup_tools:
@@ -304,11 +403,18 @@ class UsageCorrelationPL005(Control):
             if problem:
                 add(index, shown, problem, True)
                 continue
+            if name == "weather":
+                problem = _city_problem(args, [current, *reversed(earlier)], known_cities)
+                if problem:
+                    add(index, shown, problem, False)
+                    continue
             matched.append({"tool": shown})
 
         # A reference to the prompt, never the prompt itself (it may hold secrets)
         reference = hashlib.sha256(str(ctx.raw_prompt).encode("utf-8", "replace")).hexdigest()[:16]
         evidence = {"intent_reference": reference, "matched_tools": matched, "negation_aware": True}
+        if semantic:
+            evidence["semantic_checks"] = semantic
         if not findings:
             return self._verdict(
                 "pass", 0.0,

@@ -160,6 +160,38 @@ usage_correlation:
     - "api[ _-]?keys?\\b"
     - "private[ _-]?keys?\\b"
     - "(access|auth|secret)[ _-]?(tokens?|keys?)\\b"
+  # a weather call is refused if the user named one of these cities and the call uses another
+  known_cities: ["peshawar", "islamabad", "lahore", "karachi", "quetta", "rawalpindi",
+                 "multan", "faisalabad", "abbottabad", "swat", "mardan"]
+  # Second opinion from a sentence-embedding model, only when the keyword rules find
+  # no intent. Keep it off until calibrate_pl005.py shows the threshold works.
+  semantic:
+    enabled: false
+    model_name: "all-MiniLM-L6-v2"
+    threshold: 0.55
+    margin: 0.08
+    max_prompt_chars: 300
+    # only low-risk tools may be listed here
+    tool_examples:
+      weather:
+        - "What is the weather in this city?"
+        - "Will it rain today?"
+        - "Is it going to be hot outside?"
+        - "Do I need an umbrella tomorrow?"
+      calculator:
+        - "Work out this sum for me."
+        - "What is fifteen percent of eighty?"
+        - "What do these numbers add up to?"
+      web_search:
+        - "Search the internet for this topic."
+        - "What are people saying online about this?"
+        - "Get me recent information about this subject."
+    other_examples:
+      - "Send an email to someone."
+      - "Delete my files."
+      - "Tell me a joke."
+      - "Write a poem for me."
+      - "Hello, how are you?"
   tool_intents:
     calculator: ["calculate", "calc", "sum", "math", "add", "multiply", "divide", "compute", "count", "times"]
     web_search: ["search", "lookup", "find", "google", "browse", "web", "internet", "news"]
