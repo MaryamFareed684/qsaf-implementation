@@ -27,6 +27,7 @@ from core.models import RequestContext  # noqa: E402
 from domains.domain3_plugin_abuse.controls.pl_001_tool_whitelist import ToolWhitelistPL001  # noqa: E402
 from domains.domain3_plugin_abuse.controls.pl_002_command_tracking import CommandTrackingPL002  # noqa: E402
 from domains.domain3_plugin_abuse.controls.pl_003_sensitive_tool_gate import SensitiveToolGatePL003  # noqa: E402
+from domains.domain3_plugin_abuse.trust import approval_store  # noqa: E402
 from domains.domain3_plugin_abuse.controls.pl_004_tool_anomaly import ToolAnomalyPL004  # noqa: E402
 from domains.domain3_plugin_abuse.controls.pl_005_usage_correlation import UsageCorrelationPL005  # noqa: E402
 from domains.domain3_plugin_abuse.controls.pl_006_rate_limiter import RateLimiterPL006  # noqa: E402
@@ -47,6 +48,12 @@ def run_turn(controls, session_id, t):
     ctx = RequestContext(session_id=session_id, user_id="eval-user", raw_prompt=t["prompt"],
                          conversation_history=list(t.get("history", [])), tool_calls=[dict(c) for c in t["calls"]],
                          metadata=dict(t.get("meta", {})))
+    # A human is assumed to have approved exactly these calls, even in attack cases.
+    approve = ctx.metadata.pop("approve_tools", [])
+    ctx.metadata["domain3_approval_ids"] = [
+        approval_store.issue(ctx.user_id, c["name"], c.get("arguments"))
+        for c in ctx.tool_calls if c["name"] in approve
+    ]
     out = {}
     start = time.perf_counter()
     for cid in ORDER:

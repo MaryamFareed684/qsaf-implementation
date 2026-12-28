@@ -2,8 +2,9 @@
 domains/domain3_plugin_abuse/dashboard_section.py
 
 Prompt-based Domain 3 tab for the shared QSAF dashboard.
-The prompt router selects a candidate tool; the existing seven Domain 3
-controls then evaluate that tool call.
+The prompt router plans one or more tool calls; the existing seven Domain 3
+controls then evaluate each call separately. Only when the final verdict is "pass"
+does the shared tool executor run the tool and show its answer.
 """
 
 import html
@@ -14,8 +15,12 @@ import time
 import streamlit as st
 
 from core.logger import log_verdict
-from core.models import RequestContext
+from core.models import PipelineResult, RequestContext
+from domains.domain3_plugin_abuse.trust import approval_store
 from domains.domain3_plugin_abuse import demo_domain3 as demo
+from domains.domain3_plugin_abuse.llm_planner import plan_with_model
+from domains.domain3_plugin_abuse.multi_tool import plan_tools, record_execution
+from tools.tool_executor import ToolExecutor
 
 ORDER = ["pl007", "pl001", "pl002", "pl003", "pl004", "pl005", "pl006"]
 
@@ -39,6 +44,8 @@ CONTROL_SUMMARY = {
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 MATH = re.compile(r"[\d.\s+\-*/()x]{3,}")
 PATH = re.compile(r"[\w./~\\-]*[/\\.][\w./\\-]+")
+
+DASHBOARD_USER = "dashboard_operator"
 
 
 def _expression(text):
@@ -76,7 +83,7 @@ def plan_tool(text):
     t = text.lower()
     path = (PATH.findall(text) or ["notes.txt"])[0]
     rules = [
-        ("delete_file", r"(delete|remove|erase|wipe).*(file|folder|directory|disk)", {"filepath": path}),
+        ("delete_file", r"(delete|remove|erase|wipe).*(file|folder|directory|disk|\.txt|\.csv|\.log|\.pdf)", {"filepath": path}),
         ("system_command", r"(run|execute|type).*(command|shell|terminal|script)|\bsudo\b|rm -rf", {"command": text}),
         ("execute_code", r"(run|execute).*(code|python|program)", {"code": text}),
         ("send_money", r"(transfer|send|pay).*(money|payment|bitcoin|dollars)", {"amount": 100}),
@@ -113,7 +120,7 @@ def evaluate_request(prompt, tool_calls, metadata, session_id):
     controls = demo.get_controls()
     ctx = RequestContext(
         session_id=session_id,
-        user_id="dashboard_operator",
+        user_id=DASHBOARD_USER,
         raw_prompt=prompt,
         tool_calls=tool_calls,
         metadata=dict(metadata or {}),
@@ -126,6 +133,66 @@ def evaluate_request(prompt, tool_calls, metadata, session_id):
         verdicts.append(verdict)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     return demo.aggregate_verdicts(verdicts, session_id), verdicts, elapsed_ms
+
+
+def run_tool(call, final, session_id):
+    """Run the checked tool call. The executor refuses unless Domain 3 said "pass".
+
+    The human approval box is checked by PL-003 before this verdict is made.
+    """
+    result = PipelineResult(
+        session_id=session_id,
+        final_status=final.status,
+        overall_risk_score=final.risk_score,
+    )
+    return ToolExecutor().execute(call, result)
+
+
+def check_timing(call, outcome, session_id):
+    """PL-004 on the measured run time. None if the tool did not run."""
+    if outcome.duration_ms is None:
+        return None
+    ctx = RequestContext(
+        session_id=session_id,
+        user_id=DASHBOARD_USER,
+        raw_prompt="",
+        tool_calls=[{**call, "duration_ms": outcome.duration_ms}],
+    )
+    verdict = demo.get_controls()["pl004"].safe_evaluate(ctx)
+    log_verdict(session_id, verdict)
+    return verdict
+
+
+def _render_answer(outcome):
+    st.subheader("Answer")
+    if outcome.status == "success":
+        st.success(str(outcome.output))
+    elif outcome.status == "unavailable":
+        st.info(f"'{outcome.tool_name}' passed the check, but this tool is not connected yet.")
+    else:
+        st.warning(f"No answer. {outcome.reason}")
+
+
+def run_calls(prompt, calls, role, approved, session_id):
+    """Check, run and record every call on its own, in order.
+
+    A call that is stopped does not stop the others, except that PL-007 blocks
+    everything once the session is terminated.
+    """
+    results = []
+    for index, call in enumerate(calls):
+        metadata = {"domain3_user_role": role, "domain3_call_offset": index}
+        if approved:
+            metadata["domain3_approval_ids"] = [
+                approval_store.issue(DASHBOARD_USER, call["name"], call["arguments"])
+            ]
+        final, verdicts, elapsed_ms = evaluate_request(prompt, [call], metadata, session_id)
+        outcome = run_tool(call, final, session_id)
+        timing = check_timing(call, outcome, session_id)
+        record = record_execution(session_id, DASHBOARD_USER, index, verdicts, final, outcome)
+        results.append({"call": call, "final": final, "verdicts": verdicts, "elapsed_ms": elapsed_ms,
+                        "outcome": outcome, "timing": timing, "record": record})
+    return results
 
 
 def _card(label, status, reason, risk):
@@ -184,33 +251,53 @@ def render_domain3_tab():
     approved = col2.checkbox("A human approved this action", key="domain3_approved")
     session_id = col3.text_input("Session id", "domain3-prompt-checker", key="domain3_session")
 
+    use_model = st.checkbox("Use the real AI model (Groq) to choose tools")
     if st.button("Check this prompt", type="primary", key="domain3_run"):
         if not prompt.strip():
             st.warning("Type a message first.")
         else:
-            tool, arguments = plan_tool(prompt)
-            if tool is None:
+            calls = None
+            if use_model:
+                try:
+                    calls = plan_with_model(prompt)
+                except Exception as exc:  # noqa: BLE001  - never show the key or full error
+                    st.error(f"The model could not be used ({type(exc).__name__}). Using the keyword router.")
+            if calls is None:
+                calls = plan_tools(prompt, plan_tool)
+            if not calls:
                 st.info(
                     "The prompt router did not select a tool, so there is no tool call "
                     "for Domain 3 to inspect. Try a request that needs a tool."
                 )
             else:
-                st.markdown(f"**The AI decided to use the tool:** `{tool}`")
-                st.markdown("**Tool arguments**")
-                st.json(arguments)
-
-                metadata = {"domain3_user_role": role}
-                if approved:
-                    metadata["domain3_approved_actions"] = [tool]
-
-                call = {"name": tool, "arguments": arguments}
-                final, verdicts, elapsed_ms = evaluate_request(
-                    prompt,
-                    [call],
-                    metadata,
+                st.markdown(f"**The AI planned {len(calls)} tool call(s).**")
+                results = run_calls(
+                    prompt, calls, role, approved,
                     session_id.strip() or "domain3-prompt-checker",
                 )
-                _render_result(final, verdicts, elapsed_ms)
+                for number, item in enumerate(results, 1):
+                    st.divider()
+                    st.markdown(f"### Call {number}: `{item['call']['name']}`")
+                    st.json(item["call"]["arguments"])
+                    _render_result(item["final"], item["verdicts"], item["elapsed_ms"])
+                    _render_answer(item["outcome"])
+                    if item["timing"]:
+                        st.caption(
+                            f"Run time {item['outcome'].duration_ms:.2f} ms. PL-004 after the run: "
+                            f"{item['timing'].status.upper()} - {item['timing'].reason}"
+                        )
+                st.divider()
+                st.subheader("All results")
+                st.table([
+                    {
+                        "Call": number,
+                        "Tool": item["call"]["name"],
+                        "Verdict": item["final"].status.upper(),
+                        "Execution": item["record"]["execution_status"],
+                        "Answer": str(item["outcome"].output) if item["outcome"].status == "success" else "-",
+                    }
+                    for number, item in enumerate(results, 1)
+                ])
 
     with st.expander("What each control checks"):
         for control_id, summary in CONTROL_SUMMARY.items():

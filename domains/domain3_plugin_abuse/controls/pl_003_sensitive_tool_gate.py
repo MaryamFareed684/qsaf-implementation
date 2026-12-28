@@ -11,6 +11,7 @@ from typing import Any
 from core.control_base import Control
 from core.models import RequestContext, Verdict
 from core.policy_loader import load_domain_policy
+from domains.domain3_plugin_abuse.trust import approval_store, resolve_role
 
 
 class SensitiveToolGatePL003(Control):
@@ -19,109 +20,127 @@ class SensitiveToolGatePL003(Control):
     layer = "execution"
 
     def evaluate(self, ctx: RequestContext) -> Verdict:
-        policy = load_domain_policy("domain3_plugin_abuse")
-        config = policy.get("sensitive_tool_gate", {})
-
-        if not config.get("enabled", True):
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="pass",
-                risk_score=0.0,
-                reason="Sensitive tool access gate is disabled by policy.",
-                evidence={},
+        # This is a security gate: if it cannot decide, it blocks (fail closed).
+        try:
+            return self._decide(ctx)
+        except Exception as exc:  # noqa: BLE001
+            return self._verdict(
+                "block", 0.95,
+                "Sensitive tool gate could not complete its check; blocking the request.",
+                {"exception_type": type(exc).__name__},
             )
 
-        tool_calls = ctx.tool_calls or []
-        if not tool_calls:
-            return Verdict(
-                control_id=self.control_id,
-                domain=self.domain,
-                status="pass",
-                risk_score=0.0,
-                reason="No tool calls requested in execution context.",
-                evidence={},
-            )
-
-        sensitive_tools = config.get("sensitive_tools", {})
-        default_role = config.get("default_role", "user")
-        block_risk = float(config.get("block_risk_score", 0.95))
-        escalate_risk = float(config.get("escalate_risk_score", 0.7))
-
-        user_role = ctx.metadata.get("domain3_user_role")
-        role_assumed = False
-        if not user_role:
-            user_role = default_role
-            role_assumed = True
-
-        approved_actions = ctx.metadata.get("domain3_approved_actions") or []
-        if isinstance(approved_actions, str):
-            approved_actions = [approved_actions]
-
-        for idx, call in enumerate(tool_calls):
-            if not isinstance(call, dict):
-                continue
-            tool_name = call.get("name")
-            if not tool_name or not isinstance(tool_name, str):
-                continue
-            tool_name = tool_name.strip()
-
-            if tool_name in sensitive_tools:
-                tool_cfg = sensitive_tools[tool_name]
-                allowed_roles = tool_cfg.get("allowed_roles", ["admin"])
-                requires_approval = tool_cfg.get("requires_approval", False)
-
-                # 1. Check Role Permission
-                if user_role not in allowed_roles:
-                    return Verdict(
-                        control_id=self.control_id,
-                        domain=self.domain,
-                        status="block",
-                        risk_score=block_risk,
-                        reason=(
-                            f"User role '{user_role}' is not authorized to execute sensitive "
-                            f"tool '{tool_name}'. Allowed roles: {allowed_roles}."
-                        ),
-                        evidence={
-                            "tool": tool_name,
-                            "user_role": user_role,
-                            "allowed_roles": allowed_roles,
-                            "role_assumed": role_assumed,
-                            "call_index": idx,
-                        },
-                    )
-
-                # 2. Check Human Approval Requirement
-                if requires_approval and tool_name not in approved_actions:
-                    return Verdict(
-                        control_id=self.control_id,
-                        domain=self.domain,
-                        status="escalate",
-                        risk_score=escalate_risk,
-                        reason=(
-                            f"Sensitive tool '{tool_name}' requires human approval before "
-                            f"execution. No approval found in domain3_approved_actions."
-                        ),
-                        evidence={
-                            "tool": tool_name,
-                            "user_role": user_role,
-                            "requires_approval": True,
-                            "approved_actions": approved_actions,
-                            "call_index": idx,
-                        },
-                    )
-
+    def _verdict(self, status: str, risk: float, reason: str, evidence: dict) -> Verdict:
         return Verdict(
             control_id=self.control_id,
             domain=self.domain,
-            status="pass",
-            risk_score=0.0,
-            reason="All tool calls passed sensitive gate authorization and approval checks.",
-            evidence={
-                "user_role": user_role,
-                "role_assumed": role_assumed,
-                "checked_tools": [c.get("name") for c in tool_calls if isinstance(c, dict)],
-            },
+            status=status,
+            risk_score=risk,
+            reason=reason,
+            evidence=evidence,
+        )
+
+    @staticmethod
+    def _rules(config: dict, known_roles: set) -> dict:
+        """Validated sensitive-tool rules, keyed by normalized tool name."""
+        tools = config.get("sensitive_tools")
+        if not isinstance(tools, dict) or not tools:
+            raise ValueError("sensitive_tools is missing or empty")
+        rules = {}
+        for name, rule in tools.items():
+            roles = rule.get("allowed_roles")
+            approval = rule.get("requires_approval", True)
+            if not isinstance(roles, list) or not roles or not isinstance(approval, bool):
+                raise ValueError(f"invalid rule for '{name}'")
+            if not all(isinstance(r, str) and r.strip().casefold() in known_roles for r in roles):
+                raise ValueError(f"unknown role in rule for '{name}'")
+            key = name.strip().casefold()
+            if key in rules:
+                raise ValueError(f"duplicate rule for '{name}'")
+            rules[key] = ([r.strip().casefold() for r in roles], approval)
+        return rules
+
+    @staticmethod
+    def _risk(config: dict, key: str, default: float) -> float:
+        value = config.get(key, default)
+        # NaN and infinity fail the range test too.
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= value <= 1.0:
+            raise ValueError(f"{key} must be a number from 0 to 1")
+        return float(value)
+
+    def _decide(self, ctx: RequestContext) -> Verdict:
+        policy = load_domain_policy("domain3_plugin_abuse")
+        config = policy.get("sensitive_tool_gate", {})
+
+        # A quoted "false" or a blank value must not silently change behaviour.
+        for key, default in (("enabled", True), ("trust_metadata_role", False)):
+            if not isinstance(config.get(key, default), bool):
+                raise ValueError(f"{key} must be true or false")
+
+        if not config.get("enabled", True):
+            return self._verdict("pass", 0.0, "Sensitive tool access gate is disabled by policy.", {})
+
+        tool_calls = ctx.tool_calls or []
+        if not tool_calls:
+            return self._verdict("pass", 0.0, "No tool calls requested in execution context.", {})
+
+        known = config.get("known_roles")
+        if not isinstance(known, list) or not known or not all(isinstance(r, str) for r in known):
+            raise ValueError("known_roles is missing or invalid")
+        known = {r.strip().casefold() for r in known}
+        rules = self._rules(config, known)
+        block_risk = self._risk(config, "block_risk_score", 0.95)
+        escalate_risk = self._risk(config, "escalate_risk_score", 0.7)
+
+        role, role_source = resolve_role(ctx, config)
+        base = {"user_id": ctx.user_id, "user_role": role, "role_source": role_source}
+        if role not in known:
+            return self._verdict("block", block_risk, "The user's role is not a recognised role.", base)
+
+        checked, needs_approval = [], []
+        # Every call is checked, so a later "block" is never hidden by an earlier "escalate".
+        for idx, call in enumerate(tool_calls):
+            name = call.get("name") if isinstance(call, dict) else None
+            if not isinstance(name, str) or not name.strip():
+                return self._verdict(
+                    "block", block_risk,
+                    "Malformed tool call: it has no readable tool name.",
+                    {**base, "call_index": idx},
+                )
+            name = name.strip()
+            checked.append(name)
+            if name.casefold() not in rules:
+                continue
+            allowed_roles, requires_approval = rules[name.casefold()]
+            if role not in allowed_roles:
+                return self._verdict(
+                    "block", block_risk,
+                    f"User role '{role}' is not authorized to execute sensitive "
+                    f"tool '{name}'. Allowed roles: {allowed_roles}.",
+                    {**base, "tool": name, "allowed_roles": allowed_roles, "call_index": idx},
+                )
+            if requires_approval:
+                needs_approval.append((idx, name, call.get("arguments")))
+
+        if needs_approval:
+            ids = ctx.metadata.get("domain3_approval_ids") or []
+            if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                raise ValueError("domain3_approval_ids must be a list of strings")
+            missing = approval_store.redeem(ctx.user_id, ids, needs_approval)
+            if missing:
+                tool = next(n for i, n, _ in needs_approval if i == missing[0])
+                return self._verdict(
+                    "escalate", escalate_risk,
+                    f"Sensitive tool '{tool}' requires human approval before "
+                    f"execution. No valid, unused approval found.",
+                    # arguments are left out on purpose: they can hold secrets
+                    {**base, "tool": tool, "requires_approval": True, "call_index": missing[0]},
+                )
+
+        return self._verdict(
+            "pass", 0.0,
+            "All tool calls passed sensitive gate authorization and approval checks.",
+            {**base, "checked_tools": checked, "approved_calls": [i for i, _, _ in needs_approval]},
         )
 
 
@@ -158,7 +177,8 @@ if __name__ == "__main__":
         tool_calls=[{"name": "send_email", "arguments": {"to": "client@example.com", "subject": "Hi", "body": "Test"}}],
         metadata={
             "domain3_user_role": "user",
-            "domain3_approved_actions": ["send_email"],
+            "domain3_approval_ids": [approval_store.issue(
+                "user3", "send_email", {"to": "client@example.com", "subject": "Hi", "body": "Test"})],
         },
     )
     v3 = control.evaluate(ctx3)

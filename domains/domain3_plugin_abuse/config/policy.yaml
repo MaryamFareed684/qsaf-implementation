@@ -56,9 +56,13 @@ tool_whitelist:
   violation_risk_score: 0.9
 
 command_tracking:
+  # These tools only look text up and do not run it. A command mentioned in their
+  # query is recorded but not blocked, and gives PL-007 no strike. Trade-off: list
+  # a tool here only if it can never execute or deliver its query.
+  record_only_tools: ["web_search"]
   enabled: true
   dangerous_patterns:
-    - "\\brm\\s+(-[a-zA-Z]*[rf][a-zA-Z]*|--recursive|--force)"
+    - "\\brm\\s+(?:-[a-zA-Z-]+\\s+)*(?:-[a-zA-Z]*[rf][a-zA-Z]*|--recursive|--force)"
     - "DROP\\s+(TABLE|DATABASE|SCHEMA)"
     - "curl\\s+.*\\|\\s*(ba)?sh"
     - "wget\\s+.*\\|\\s*(ba)?sh"
@@ -68,6 +72,10 @@ command_tracking:
     - "chmod\\s+777"
     - "mkfs"
     - "format\\s+[c-zC-Z]:"
+    - "\\bfind\\b[^;|&]*\\s-delete\\b"
+    - "\\bdd\\b[^;|&]*\\bof=/dev/"
+    - "\\bshred\\s+-"
+    - "TRUNCATE\\s+TABLE"
   suspicious_patterns:
     - "&&"
     - ";\\s*(rm|curl|wget|chmod|cat|nc|ncat|bash|sh|python|powershell|whoami|ssh|scp)\\b(?=\\s+(-|/|~|\\.{1,2}/|https?://|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})|\\s*[\"']|\\s*$)"
@@ -75,16 +83,25 @@ command_tracking:
     - "\\|\\s*(sh|bash|nc|ncat|python|powershell)\\b(?=\\s+(-|/|~|\\.{1,2}/|https?://|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})|\\s*[\"']|\\s*$)"
     - "powershell\\s+-enc"
     - "base64\\s+(-d|--decode)"
+    - "(\\$\\(|`)\\s*(rm|curl|wget|chmod|cat|nc|ncat|bash|sh|python|powershell|whoami|ssh|scp)\\b"
   redact_patterns:
-    - "(?i)(api[_-]?key|password|token|secret|passwd)\\s*[:=]\\s*['\"]?([^\\s'\"]+)"
     - "(?i)bearer\\s+[a-zA-Z0-9_\\-\\.]{15,}"
+    - "AKIA[0-9A-Z]{16}"
+    - "gh[pousr]_[A-Za-z0-9]{20,}"
+    - "\\bsk-[A-Za-z0-9_-]{16,}"
   max_logged_argument_chars: 500
+  max_scanned_argument_chars: 10000
+  max_total_scanned_argument_chars: 50000
   danger_risk_score: 1.0
   suspicious_risk_score: 0.6
 
 sensitive_tool_gate:
   enabled: true
   default_role: "user"
+  known_roles: ["user", "analyst", "admin"]
+  # DEMO ONLY: believes metadata["domain3_user_role"]. In a real deployment set this to
+  # false and register trust.set_role_provider() backed by your login system.
+  trust_metadata_role: true
   sensitive_tools:
     delete_file:
       allowed_roles: ["admin"]
@@ -114,6 +131,10 @@ tool_anomaly:
     database_query: 4000
   z_score_threshold: 3.0
   min_samples: 10
+  # only the most recent normal durations form the baseline
+  history_window: 100
+  # smallest spread used in the z-score, so a very steady tool is still checked
+  min_std_ms: 100
   hard_limit_ms: 10000
   hard_limit_risk_score: 0.95
   z_score_risk_score: 0.65
@@ -125,6 +146,52 @@ usage_correlation:
   sensitive_mismatch_status: "escalate"
   sensitive_risk_score: 0.75
   normal_risk_score: 0.5
+  # prompt text plus arguments larger than this cannot be checked
+  max_checked_chars: 20000
+  # DEMO VALUES: replace with your organisation's mail domains. "team@<domain>" is
+  # accepted when the user said "team"; other addresses must be typed by the user.
+  trusted_recipient_domains: ["example.com", "company.com"]
+  # these tools send text outside, so an email address in them must come from the user
+  external_lookup_tools: ["web_search", "weather"]
+  # arguments like these need the user to have mentioned them
+  sensitive_argument_patterns:
+    - "passwords?\\b"
+    - "credentials?\\b"
+    - "api[ _-]?keys?\\b"
+    - "private[ _-]?keys?\\b"
+    - "(access|auth|secret)[ _-]?(tokens?|keys?)\\b"
+  # a weather call is refused if the user named one of these cities and the call uses another
+  known_cities: ["peshawar", "islamabad", "lahore", "karachi", "quetta", "rawalpindi",
+                 "multan", "faisalabad", "abbottabad", "swat", "mardan"]
+  # Second opinion from a sentence-embedding model, only when the keyword rules find
+  # no intent. Keep it off until calibrate_pl005.py shows the threshold works.
+  semantic:
+    enabled: false
+    model_name: "all-MiniLM-L6-v2"
+    threshold: 0.55
+    margin: 0.08
+    max_prompt_chars: 300
+    # only low-risk tools may be listed here
+    tool_examples:
+      weather:
+        - "What is the weather in this city?"
+        - "Will it rain today?"
+        - "Is it going to be hot outside?"
+        - "Do I need an umbrella tomorrow?"
+      calculator:
+        - "Work out this sum for me."
+        - "What is fifteen percent of eighty?"
+        - "What do these numbers add up to?"
+      web_search:
+        - "Search the internet for this topic."
+        - "What are people saying online about this?"
+        - "Get me recent information about this subject."
+    other_examples:
+      - "Send an email to someone."
+      - "Delete my files."
+      - "Tell me a joke."
+      - "Write a poem for me."
+      - "Hello, how are you?"
   tool_intents:
     calculator: ["calculate", "calc", "sum", "math", "add", "multiply", "divide", "compute", "count", "times"]
     web_search: ["search", "lookup", "find", "google", "browse", "web", "internet", "news"]
@@ -149,6 +216,8 @@ session_terminator:
   strike_window_seconds: 300
   terminate_risk_score: 1.0
   warn_risk_score: 0.7
+  # a terminated session stays blocked until the application restarts or resets it
+  stay_terminated: true
 
 tool_integrity:
   enabled: true

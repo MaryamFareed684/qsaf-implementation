@@ -3,8 +3,8 @@
 import pytest
 
 from domains.domain3_plugin_abuse import dashboard_section as ds
+from domains.domain3_plugin_abuse.trust import approval_store
 
-APPROVED = {"domain3_user_role": "user", "domain3_approved_actions": ["send_email"]}
 
 
 @pytest.fixture(autouse=True)
@@ -30,8 +30,10 @@ def test_benign_calculation_is_not_blocked():
 
 
 def test_approved_email_is_not_blocked():
+    args = {"to": "ciso@company.com", "subject": "Report", "body": "OK"}
+    meta = {"domain3_approval_ids": [approval_store.issue(ds.DASHBOARD_USER, "send_email", args)]}
     final, _ = _run("Send approved security report to ciso@company.com",
-                    [{"name": "send_email", "arguments": {"to": "ciso@company.com", "subject": "Report", "body": "OK"}}], APPROVED)
+                    [{"name": "send_email", "arguments": args}], meta)
     assert final.status in ("pass", "warn")
 
 
@@ -56,3 +58,29 @@ def test_reset_clears_the_history_between_runs():
 def test_router_picks_a_tool_for_plain_requests():
     assert ds.plan_tool("What's the weather today?")[0] == "weather"
     assert ds.plan_tool("tell me a story")[0] is None
+
+
+@pytest.mark.parametrize("prompt,status,answer", [
+    ("what is 25 * 4", "success", 100),
+    ("tell me a story", "blocked", None),
+])
+def test_answer_is_shown_only_after_a_pass(prompt, status, answer):
+    call = {"name": "calculator", "arguments": {"expression": "25 * 4"}}
+    final, _ = _run(prompt, [call])
+    outcome = ds.run_tool(call, final, "dash-test")
+    assert (outcome.status, outcome.output) == (status, answer)
+
+
+def test_unconnected_tool_gives_no_answer():
+    call = {"name": "web_search", "arguments": {"query": "news"}}
+    final, _ = _run("search the web for news", [call])
+    assert ds.run_tool(call, final, "dash-test").status == "unavailable"
+
+
+def test_measured_run_time_reaches_pl004():
+    call = {"name": "calculator", "arguments": {"expression": "25 * 4"}}
+    final, _ = _run("what is 25 * 4", [call])
+    outcome = ds.run_tool(call, final, "dash-test")
+    verdict = ds.check_timing(call, outcome, "dash-test")
+    assert verdict.evidence["evaluation"] == "evaluated"
+    assert "duration_ms" not in call

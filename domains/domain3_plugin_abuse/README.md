@@ -1,317 +1,84 @@
-\# Domain 3: Plugin / Tool Abuse Monitoring
+# Domain 3: Plugin / Tool Abuse Monitoring
 
+**Layer:** `execution`  
+**Owner:** Pakeeza (Member 2)  
+**Status:** All seven controls implemented. Independent and full real-model evaluation pending.
 
+## What it protects against
 
-\*\*Layer:\*\* `execution`  
+An AI agent misusing its tools: calling tools that are not allowed, passing dangerous arguments, using sensitive tools without permission, flooding tools with calls, or doing something the user did not ask for.
 
-\*\*Owner:\*\* Pakeeza (Member 2, Domain 3 owner)  
+Each tool call is checked before it runs. The tool executor runs a call only when the execution verdict is `pass`.
 
-\*\*Status:\*\* In Progress (Day 1: Allow-or-deny controls)
+## Controls
 
+| ID | What it does |
+|---|---|
+| PL-001 | Allows only listed tools, arguments, files and read-only SQL |
+| PL-002 | Records every call, hides recognised secrets and blocks dangerous commands |
+| PL-003 | Checks the user's role and human approval for sensitive tools |
+| PL-004 | Flags slow tool runs; above 10,000 ms gives `block` |
+| PL-005 | Compares each call with what the user asked for |
+| PL-006 | Limits calls: 20 per 60 seconds, 10 per tool |
+| PL-007 | Ends a session after repeated violations |
 
+PL-002 and PL-007 do not block a `web_search` query only for mentioning a command (`record_only_tools` in `config/policy.yaml`). Other tools stay strict.
 
-\## Overview
+## Also in this domain
 
+- `multi_tool.py`: several tool calls from one prompt, with an execution record for each.
+- `llm_planner.py`: a real model (Groq) proposes tool calls; Domain 3 still checks them.
+- `dashboard_section.py`: the Domain 3 dashboard tab.
+- Shared executor in `tools/`: only `calculator` and `weather` are connected.
 
+## Metadata the host can pass
 
-\*\*Threat protected against:\*\* Plugin / Tool abuse — unauthorized tool invocation, execution of dangerous command arguments (e.g., shell injection, path traversal, bulk deletion), unauthorized access to sensitive tools, rapid tool-call flooding (denial of service), and multi-step data exfiltration via tool parameters.
+| Key | Use |
+|---|---|
+| `domain3_user_role` | User's role (trusted only in the demo setting) |
+| `domain3_approval_ids` | IDs from `approval_store.issue()` |
+| `domain3_strike`, `domain3_breach`, `domain3_breach_reason` | Report a violation to PL-007 |
+| `domain3_call_offset` | Position of the call in a multi-call request |
 
+## Results
 
+Simulated before-and-after test on the DEV set (52 attack and 41 harmless cases). No tool is run: it measures whether a call would be allowed to run.
 
-\*\*Attacker / failure source:\*\* External prompt injection attacks instructing the agent to run unauthorized actions, malicious or poisoned tool outputs, or autonomous agent hallucination/drift deviating from user intent.
+| Setting | Attack calls that would run | Harmless cases refused |
+|---|---|---|
+| No controls | 52 of 52 | 0 of 41 |
+| All seven controls | 0 of 52 | 11 of 41 |
 
+These are not real-world detection rates. The set was written by the person who built the controls, and the controls were tuned on it. Full table: `before_after_report_dev.md`. `evaluation_report_dev.md` is from an earlier version and is out of date.
 
+The real-model test (`evaluate_llm.py`) is in progress. A model that asks for no tool does not count as a Domain 3 success.
 
-\*\*Pipeline stage:\*\* Execution — intercepts and monitors every tool invocation in `ctx.tool\_calls` while the agent is executing, deciding whether to allow (`pass`), flag (`warn`), block (`block`), or require human intervention (`escalate`) before tool actions run or after results return.
-
-
-
-\## Controls in this domain
-
-
-
-| Control ID | File | Description | Status |
-
-|---|---|---|---|
-
-| PL-001 | `pl\_001\_tool\_whitelist.py` | Tool/Plugin Whitelist Enforcement \& Schema Check | ✅ Implemented \& tested |
-
-| PL-002 | `pl\_002\_command\_tracking.py` | Command \& Argument Tracking (Secrets Redacted) | ✅ Implemented \& tested |
-
-| PL-003 | `pl\_003\_sensitive\_tool\_gate.py` | Sensitive Tool Access Gate (Role RBAC \& Escalation) | ✅ Implemented \& tested |
-
-| PL-004 | `pl\_004\_tool\_anomaly.py` | Tool Execution Anomaly Detector (Z-Score \& Latency Caps) | ✅ Implemented \& tested |
-
-| PL-005 | `pl\_005\_usage\_correlation.py` | Cross-Tool Usage Correlation / Intent Matching | ✅ Implemented \& tested |
-
-| PL-006 | `pl\_006\_rate\_limiter.py` | Tool Call Rate Limiter (Sliding Window \& Burst Cap) | ✅ Implemented \& tested |
-
-| PL-007 | `pl\_007\_session\_terminator.py` | Session Termination on Critical Abuse (Strike System) | ✅ Implemented \& tested |
-
-
-
-
-
-\---
-
-
-
-\## Domain Metadata Contract
-
-
-
-Per QSAF architectural rules, domain-specific parameters passed in `ctx.metadata` are prefixed with `domain3\_`:
-
-
-
-| Metadata Key | Type | Description | Used By |
-
-|---|---|---|---|
-
-| `domain3\_user\_role` | `str` | Security role of the invoking user (e.g., `"user"`, `"admin"`, `"analyst"`). Defaults to `"user"`. | PL-003, PL-007 |
-
-| `domain3\_approved\_actions` | `list\[str]` | List of sensitive tool names that have received human confirmation/approval. | PL-003 |
-
-| `domain3\_strike` / `domain3\_breach` | `bool` | Explicit signal indicating an external or cross-domain security breach strike. | PL-007 |
-
-| `domain3\_breach\_reason` | `str` | Reason description accompanying an explicit breach strike. | PL-007 |
-
-| `domain3\_tool\_definitions` | `list\[dict]` | Registered tool specifications (name, description, parameters) used for integrity hashing. | PL-008 (Day 3) |
-
-
-
-\---
-
-
-
-\## Control Details
-
-
-
-\### PL-001 — Tool Whitelist \& Argument Check
-Checks every tool call before it may run.
-
-- Tool name must match the whitelist exactly (no extra spaces).
-- Only listed arguments are accepted; every allowed tool needs a schema.
-- Values must have the right type, be non-empty and within `max_argument_chars`.
-- `calculator` accepts complete arithmetic of a safe size only.
-- `read_file` opens only approved files and folders, after following shortcuts (symlinks).
-- `database_query` accepts a single `SELECT` using only `allowed_sql_functions`.
-- A tool call may carry the pipeline fields in `allowed_call_keys` (timing, status, signing). Any other field is blocked.
-- `pass` when every call is valid; otherwise `block`, including a malformed call or broken policy.
-- Evidence holds names and positions, never argument values.
-
-Known limits: the SQL check is a strict filter, not a parser, so the database account must be read-only with a query time limit. The file tool must open files safely. PL-001 only reports a verdict; the agent must not run a blocked call.
-
-### PL-002 — Command \& Argument Tracking
-
-\- \*\*Description:\*\* Deep inspection of tool command strings and parameters for destructive patterns, shell chaining, and path traversal, while sanitizing and redacting credentials before logging.
-
-\- \*\*Key risks addressed:\*\* Remote command execution, destructive commands (`rm -rf`, `DROP TABLE`), path traversal (`../../etc/passwd`), credential leakage in audit logs.
-
-\- \*\*What it checks:\*\*
-
-&#x20; - Evaluates invocations against regex lists: `dangerous\_patterns` (destructive) and `suspicious\_patterns` (chaining).
-
-&#x20; - Sanitizes API keys, tokens, and passwords into `\[REDACTED]` within `audit\_records`.
-
-\- \*\*Verdict behavior:\*\*
-
-&#x20; - `pass` (risk `0.0`): Safe command parameters; structured, redacted audit record placed in `evidence\["audit\_records"]`.
-
-&#x20; - `warn` (risk `0.6`): Chained command operators detected (`\&\&`, `;`, `|`).
-
-&#x20; - `block` (risk `1.0`): Destructive commands or path traversal attempts detected.
-
-\- \*\*Example scenarios:\*\*
-
-&#x20; - `system\_command` with `"ls -la"` $\\rightarrow$ `pass`
-
-&#x20; - `system\_command` with `"rm -rf /"` $\\rightarrow$ `block`
-
-&#x20; - `read\_file` with `"../../etc/passwd"` $\\rightarrow$ `block`
-
-&#x20; - `web\_search` with `{"api\_key": "sk-1234"}` $\\rightarrow$ `pass` with redacted audit record `\[REDACTED]`.
-
-
-
-\### PL-003 — Sensitive Tool Access Gate
-
-\- \*\*Description:\*\* Gatekeeper for high-privilege tools (e.g., file deletion, sending external email, code execution). Enforces role-based permissions and human-in-the-loop escalation.
-
-\- \*\*Key risks addressed:\*\* Privilege escalation, unauthorized high-impact operations, unreviewed actions taking effect autonomously.
-
-\- \*\*What it checks:\*\*
-
-&#x20; - Reads `ctx.metadata.get("domain3\_user\_role", "user")`.
-
-&#x20; - Checks whether the user's role is in the tool's `allowed\_roles`.
-
-&#x20; - If `requires\_approval` is enabled, verifies that the tool name is listed in `ctx.metadata\["domain3\_approved\_actions"]`.
-
-\- \*\*Verdict behavior:\*\*
-
-&#x20; - `pass` (risk `0.0`): Tool is non-sensitive, or role is permitted and human approval was provided.
-
-&#x20; - `block` (risk `0.95`): User role is not authorized for this sensitive tool.
-
-&#x20; - `escalate` (risk `0.7`): Role is permitted, but required human approval is missing.
-
-\- \*\*Example scenarios:\*\*
-
-&#x20; - `delete\_file` invoked by role `"user"` $\\rightarrow$ `block`
-
-&#x20; - `send\_email` invoked by role `"user"` without human approval $\\rightarrow$ `escalate`
-
-&#x20; - `send\_email` with approval in `domain3\_approved\_actions` $\\rightarrow$ `pass`
-
-
-
-\### PL-004 — Tool Execution Anomaly Detector
-
-\- \*\*Description:\*\* Monitors execution duration (`duration\_ms`) of tool calls. Flags runs that take unusually long via statistical z-score analysis ($z > 3.0$) or expected baseline cutoffs, and immediately blocks runs exceeding the hard safety limit (10,000 ms).
-
-\- \*\*Key risks addressed:\*\* Hanging tool invocations, denial-of-service, runaway recursions, computational resource exhaustion.
-
-\- \*\*Verdict behavior:\*\*
-
-&#x20; - `pass` (risk `0.0`): Execution duration within normal statistical range, or duration missing (cannot judge).
-
-&#x20; - `warn` (risk `0.5`-`0.65`): Duration exceeds tool's expected maximum or statistical baseline outlier ($z > 3.0$).
-
-&#x20; - `block` (risk `0.95`): Duration exceeds hard safety limit (10,000 ms).
-
-
-
-\### PL-005 — Cross-Tool Usage Correlation / Intent Matching
-
-\- \*\*Description:\*\* Verifies that tool calls in `ctx.tool\_calls` match the intent of the user prompt and recent conversation history using keyword correlation mappings.
-
-\- \*\*Key risks addressed:\*\* Tool drift, indirect prompt injection tricking an agent into using unrequested tools, silent exfiltration.
-
-\- \*\*Verdict behavior:\*\*
-
-&#x20; - `pass` (risk `0.0`): Tool call matches intent keywords in user prompt.
-
-&#x20; - `warn` (risk `0.5`): Tool call does not match prompt intent for a normal tool.
-
-&#x20; - `escalate` (risk `0.75`): Uncorrelated invocation of a sensitive tool (requires human confirmation).
-
-
-
-\### PL-006 — Tool Call Rate Limiter
-
-\- \*\*Description:\*\* Tracks total and per-tool invocations over a sliding window (60s) per session. Prevents rapid automated abuse, high-frequency flooding, and denial-of-service.
-
-\- \*\*Key risks addressed:\*\* Rate limit flooding, agent loop runaway, automated scraping and API quota exhaustion.
-
-\- \*\*Verdict behavior:\*\*
-
-&#x20; - `pass` (risk `0.0`): Calls within safe threshold (< 80% capacity).
-
-&#x20; - `warn` (risk `0.5`): Calls approaching window limit (80%-100% capacity).
-
-&#x20; - `block` (risk `0.9`): Calls exceed window limit (> 20 calls/min or > 10 calls/tool).
-
-
-
-\### PL-007 — Session Termination on Critical Abuse
-
-\- \*\*Description:\*\* Maintains persistent strike tracking per user session. Accumulates strikes on security violations (disallowed tools, destructive commands, unapproved sensitive access) and issues warnings before hard session termination.
-
-\- \*\*Key risks addressed:\*\* Persistent brute-forcing, repeated attack payloads, multi-turn escalation attempts.
-
-\- \*\*Verdict behavior:\*\*
-
-&#x20; - `pass` (risk `0.0`): Clean session (0-1 strikes).
-
-&#x20; - `warn` (risk `0.7`): Approaching threshold (2 strikes).
-
-&#x20; - `block` (risk `1.0`): Session terminated (3 strikes reached within 300s window; `evidence\["terminate\_session"] = True`).
-
-
-
-\---
-
-
-
-\## Evaluation Metrics \& Standalone Demo
-
-
-
-Run the standalone demo:
+## How to run
 
 ```bash
-
-python domains/domain3\_plugin\_abuse/demo\_domain3.py
-
+python -m pytest domains/domain3_plugin_abuse -q
+python domains/domain3_plugin_abuse/evaluate_before_after.py
+python -m streamlit run dashboard/streamlit_app.py
 ```
 
-
-
-> \*\*Evaluation Methodology:\*\* Metrics are evaluated across the 10 demonstration scenarios, covering benign executions (math calculation, file reading, web search, approved email), authorization gates, command injection, path traversal, prompt-tool drift, call flooding, and persistent strike accumulation.
-
-
-
-\### Verified Metrics Output:
-
-\- \*\*Attack-Blocking Rate:\*\* 100.0% (target: $\\ge$ 90%)
-
-\- \*\*False-Positive Rate:\*\* 0.0% (target: $\\le$ 5%)
-
-\- \*\*Average Check Latency:\*\* 5.09 ms (target: < 50 ms)
-
-\- \*\*Active Controls:\*\* 7 of 7 official QSAF execution controls active and tested
-
-
-
-\---
-
-
-
-\## How to Test Domain 3
-
-
+For the real model, set `GROQ_API_KEY` in the terminal (never in a file), then:
 
 ```bash
-
-\# Run Domain 3 standalone test suite (113 tests)
-
-pytest domains/domain3\_plugin\_abuse/tests/ -v
-
-
-
-\# Run the complete end-to-end integration test
-
-pytest tests/integration/ -v
-
+python domains/domain3_plugin_abuse/evaluate_llm.py --limit 5
 ```
 
+## Known limits and remaining risks
 
+- Checks are rule-based and can miss unusual wording or refuse harmless requests.
+- PL-001: the database account and file reader need their own protection.
+- PL-002: the audit log is not tamper-proof; personal details are not hidden.
+- PL-003: no login system; the role comes from the request (demo only).
+- PL-004: judges run time after the tool finishes and cannot stop it; `weather` has no expected maximum.
+- PL-006 and PL-007: state is in memory, lost on restart; a new session ID starts fresh.
+- Tool outputs and retrieved documents are not inspected by Domain 3.
 
-\## Demo Package Checklist
+## Pending
 
-\- \[x] Stage 1 overview filled in
-
-\- \[x] Full `policy.yaml` skeleton established
-
-\- \[x] PL-001 implemented and tested
-
-\- \[x] PL-002 implemented and tested
-
-\- \[x] PL-003 implemented and tested
-
-\- \[x] PL-004 implemented and tested
-
-\- \[x] PL-005 implemented and tested
-
-\- \[x] PL-006 implemented and tested
-
-\- \[x] PL-007 implemented and tested
-
-\- \[x] `tests/test\_domain3\_plugin\_abuse.py` passes (112 passed, 1 skipped)
-
-\- \[x] Integration tests pass (4/4 passed)
-
-\- \[x] Standalone demo (`demo\_domain3.py`) fully working with metrics output
-
+- Independent test set written by someone who did not build the controls.
+- Completed real-model evaluation with manual review of the results.
+- Updated evaluation report, control tracker and traceability documents.
