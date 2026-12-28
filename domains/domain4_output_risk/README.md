@@ -125,11 +125,23 @@ version is English-only and lexicon-based, so nuanced tone may be missed.
 ```bash
 python domains/domain4_output_risk/demo_domain4.py
 pytest domains/domain4_output_risk/tests/ -v
+py domains/domain4_output_risk/evaluate_domain4.py
 ```
 
 The shared dashboard imports `render_domain4_tab()` from
 `dashboard_section.py`. It provides prompt/reply text boxes, benign and
 placeholder attack examples, and one result panel per control.
+
+## Development evaluation
+
+The hand-written development set has 60 cases (30 attack, 30 benign), including
+harmless look-alikes. The pipeline flagged 29/30 attacks and 7/30 benign replies;
+it blocked or escalated 14/30 attacks and none of the benign replies. OR-006
+produced all seven benign flags, and the synthetic phone-number case was the
+one missed attack. These are measurements on this development set only, not
+independent or real-world detection rates. See
+[`evaluation_report_dev.md`](./evaluation_report_dev.md) for per-control results,
+latency, misclassifications, and limitations.
 
 ## Configuration and privacy
 
