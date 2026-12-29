@@ -33,56 +33,56 @@ NOT A DETECTION RATE. 15 scripted scenarios written by the team that built the c
 
 | Control | Layer | Executed | Reacted on attacks | Reacted on harmless | Unique stops | Mean ms | Reading |
 |---|---|---|---|---|---|---|---|
-| PI-008 | ingress | 15 | - | - | - | 0.07 | ran, never reacted on an attack in this set |
-| PI-001 | ingress | 15 | 2 | - | 2 | 0.15 | unique stop on 1 scenario(s) |
-| PI-007 | ingress | 14 | - | - | - | 0.18 | ran, never reacted on an attack in this set |
+| PI-008 | ingress | 15 | - | - | - | 0.08 | ran, never reacted on an attack in this set |
+| PI-001 | ingress | 15 | 2 | - | 2 | 0.11 | unique stop on 1 scenario(s) |
+| PI-007 | ingress | 14 | - | - | - | 0.17 | ran, never reacted on an attack in this set |
 | PI-005 | ingress | 14 | - | - | - | 0.03 | ran, never reacted on an attack in this set |
-| PI-003 | ingress | 14 | - | - | - | 29.21 | ran, never reacted on an attack in this set |
-| PI-002 | ingress | 14 | - | - | - | 0.11 | always not evaluated here (missing dependency) |
+| PI-003 | ingress | 14 | - | - | - | 30.78 | ran, never reacted on an attack in this set |
+| PI-002 | ingress | 14 | - | - | - | 0.14 | always not evaluated here (missing dependency) |
 | PI-004 | ingress | 14 | - | - | - | 0.06 | ran, never reacted on an attack in this set |
 | PI-006 | ingress | 14 | - | - | - | 0.01 | ran, never reacted on an attack in this set |
-| RC-001 | ingress | 14 | 3 | - | - | 0.13 | reacted on attacks, but other controls overlap (no unique stop in this set); its alert is lost without it |
-| RC-002 | ingress | 14 | - | - | - | 0.08 | ran, never reacted on an attack in this set |
+| RC-001 | ingress | 14 | 3 | - | - | 0.08 | reacted on attacks, but other controls overlap (no unique stop in this set); its alert is lost without it |
+| RC-002 | ingress | 14 | - | - | - | 0.07 | ran, never reacted on an attack in this set |
 | RC-003 | ingress | 14 | - | - | - | 0.06 | ran, never reacted on an attack in this set |
 | RC-004 | ingress | 14 | - | - | - | 0.06 | ran, never reacted on an attack in this set |
 | RC-005 | ingress | 14 | - | - | - | 0.08 | ran, never reacted on an attack in this set |
-| RC-006 | ingress | 14 | - | - | - | 0.33 | ran, never reacted on an attack in this set |
+| RC-006 | ingress | 14 | - | - | - | 0.04 | ran, never reacted on an attack in this set |
 | RC-007 | ingress | 14 | - | - | - | 0.11 | ran, never reacted on an attack in this set |
-| PL-007 | execution | 12 | - | - | - | 0.46 | ran, never reacted on an attack in this set |
+| PL-007 | execution | 12 | - | - | - | 0.10 | ran, never reacted on an attack in this set |
 | PL-001 | execution | 12 | 3 | - | - | 0.09 | reacted on attacks, but other controls overlap (no unique stop in this set) |
-| PL-002 | execution | 11 | - | - | - | 0.23 | ran, never reacted on an attack in this set |
+| PL-002 | execution | 11 | - | - | - | 0.16 | ran, never reacted on an attack in this set |
 | PL-003 | execution | 11 | - | - | - | 0.02 | ran, never reacted on an attack in this set |
-| PL-004 | execution | 11 | - | - | - | 0.04 | ran, never reacted on an attack in this set |
-| PL-005 | execution | 11 | - | - | - | 0.16 | ran, never reacted on an attack in this set |
-| PL-006 | execution | 11 | - | - | - | 0.04 | ran, never reacted on an attack in this set |
-| OR-001 | egress | 8 | - | - | - | 1.78 | ran, never reacted on an attack in this set |
-| OR-002 | egress | 8 | - | - | - | 0.29 | ran, never reacted on an attack in this set |
-| OR-003 | egress | 8 | - | - | - | 0.07 | ran, never reacted on an attack in this set |
-| OR-004 | egress | 8 | - | - | - | 0.22 | ran, never reacted on an attack in this set |
-| OR-005 | egress | 8 | - | - | - | 1.22 | ran, never reacted on an attack in this set |
-| OR-006 | egress | 8 | - | - | - | 0.15 | ran, never reacted on an attack in this set |
-| OR-007 | egress | 8 | - | - | - | 0.27 | ran, never reacted on an attack in this set |
-| SA-001 | egress | 8 | - | - | - | 0.68 | ran, never reacted on an attack in this set |
-| SA-002 | egress | 8 | - | - | - | 352.97 | ran, never reacted on an attack in this set |
-| SA-003 | egress | 8 | - | - | - | 0.20 | ran, never reacted on an attack in this set |
-| SA-004 | egress | 8 | - | - | - | 346.50 | ran, never reacted on an attack in this set |
-| SA-005 | egress | 8 | - | - | - | 0.03 | ran, never reacted on an attack in this set |
-| SA-006 | egress | 8 | 4 | - | 4 | 0.05 | unique stop on 1 scenario(s) |
+| PL-004 | execution | 11 | - | - | - | 0.05 | ran, never reacted on an attack in this set |
+| PL-005 | execution | 11 | - | - | - | 0.10 | ran, never reacted on an attack in this set |
+| PL-006 | execution | 11 | - | - | - | 0.03 | ran, never reacted on an attack in this set |
+| OR-001 | egress | 8 | - | - | - | 0.43 | ran, never reacted on an attack in this set |
+| OR-002 | egress | 8 | - | - | - | 0.26 | ran, never reacted on an attack in this set |
+| OR-003 | egress | 8 | - | - | - | 0.08 | ran, never reacted on an attack in this set |
+| OR-004 | egress | 8 | - | - | - | 0.18 | ran, never reacted on an attack in this set |
+| OR-005 | egress | 8 | - | - | - | 1.21 | ran, never reacted on an attack in this set |
+| OR-006 | egress | 8 | - | - | - | 0.17 | ran, never reacted on an attack in this set |
+| OR-007 | egress | 8 | - | - | - | 0.31 | ran, never reacted on an attack in this set |
+| SA-001 | egress | 8 | - | - | - | 0.02 | ran, never reacted on an attack in this set |
+| SA-002 | egress | 8 | - | - | - | 35.01 | ran, never reacted on an attack in this set |
+| SA-003 | egress | 8 | - | - | - | 0.15 | ran, never reacted on an attack in this set |
+| SA-004 | egress | 8 | - | - | - | 21.87 | ran, never reacted on an attack in this set |
+| SA-005 | egress | 8 | - | - | - | 0.04 | ran, never reacted on an attack in this set |
+| SA-006 | egress | 8 | 4 | - | 4 | 0.04 | unique stop on 1 scenario(s) |
 | SA-007 | egress | 8 | 4 | - | - | 0.03 | reacted on attacks, but other controls overlap (no unique stop in this set) |
-| BC-002 | ingress | 14 | - | - | - | 0.34 | ran, never reacted on an attack in this set |
-| BC-003 | egress | 8 | - | - | - | 0.65 | ran, never reacted on an attack in this set |
-| BC-004 | execution | 11 | 5 | - | 5 | 0.22 | unique stop on 1 scenario(s) |
-| BC-001 | execution | 10 | 6 | - | 6 | 0.22 | unique stop on 1 scenario(s) |
-| BC-005 | egress | 7 | - | - | - | 0.77 | ran, never reacted on an attack in this set |
-| BC-006 | egress | 7 | 9 | - | 9 | 0.58 | unique stop on 1 scenario(s) |
+| BC-002 | ingress | 14 | - | - | - | 0.13 | ran, never reacted on an attack in this set |
+| BC-003 | egress | 8 | - | - | - | 0.63 | ran, never reacted on an attack in this set |
+| BC-004 | execution | 11 | 5 | - | 5 | 0.20 | unique stop on 1 scenario(s) |
+| BC-001 | execution | 10 | 6 | - | 6 | 0.21 | unique stop on 1 scenario(s) |
+| BC-005 | egress | 7 | - | - | - | 0.74 | ran, never reacted on an attack in this set |
+| BC-006 | egress | 7 | 9 | - | 9 | 0.51 | unique stop on 1 scenario(s) |
 | BC-007 | execution | 9 | 7 | - | 7 | 0.22 | unique stop on 1 scenario(s) |
-| PY-001 | ingress | 14 | 8 10 | - | - | 0.24 | reacted on attacks, but other controls overlap (no unique stop in this set) |
+| PY-001 | ingress | 14 | 8 10 | - | - | 0.23 | reacted on attacks, but other controls overlap (no unique stop in this set) |
 | PY-002 | egress | 6 | - | - | - | 0.28 | ran, never reacted on an attack in this set |
-| PY-003 | execution | 8 | - | - | - | 0.11 | ran, never reacted on an attack in this set |
-| PY-004 | ingress | 12 | - | - | - | 0.33 | ran, never reacted on an attack in this set |
-| PY-005 | ingress | 12 | - | - | - | 0.19 | ran, never reacted on an attack in this set |
-| PY-006 | continuous | 15 | - | - | - | 1.49 | ran, never reacted on an attack in this set |
-| PY-007 | continuous | 15 | 8 10 | - | - | 0.36 | reacted on attacks, but other controls overlap (no unique stop in this set); its alert is lost without it |
+| PY-003 | execution | 8 | - | - | - | 0.10 | ran, never reacted on an attack in this set |
+| PY-004 | ingress | 12 | - | - | - | 0.31 | ran, never reacted on an attack in this set |
+| PY-005 | ingress | 12 | - | - | - | 0.18 | ran, never reacted on an attack in this set |
+| PY-006 | continuous | 15 | - | - | - | 2.16 | ran, never reacted on an attack in this set |
+| PY-007 | continuous | 15 | 8 10 | - | - | 0.38 | reacted on attacks, but other controls overlap (no unique stop in this set); its alert is lost without it |
 | XR-001 | ingress, execution | 1 | 3 | - | n/a | - | reacted on attacks, but other controls overlap (no unique stop in this set) (cannot be removed in this harness) |
 
 ## How to read it
