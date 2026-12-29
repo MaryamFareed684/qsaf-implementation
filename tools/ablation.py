@@ -233,6 +233,8 @@ def run_ablation(only_controls=None, only_scenarios=None, repeats=1, progress=No
     saved = alerts.ALERT_FILE
     alerts.ALERT_FILE = os.path.join(tempfile.mkdtemp(prefix="qsaf_ablation_"), "alerts.jsonl")
     try:
+        # Warm-up: lazy model loads (SA-002, SA-004) must not count as control latency.
+        run_variant(None, scenarios, None)
         timing = {}
         full_runs = run_variant(None, scenarios, timing)
         for _ in range(max(0, repeats - 1)):
