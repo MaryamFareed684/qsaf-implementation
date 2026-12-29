@@ -1,4 +1,4 @@
-"""
+r"""
 tools/build_tracker.py
 
 Builds docs/control_tracker_all.csv: one row per registered control (50): implementation, tests, validation status,

@@ -1,4 +1,4 @@
-"""
+r"""
 tools/real_llm_eval.py
 
 Runs a labelled CSV of cases through the real 50-control pipeline with a REAL language model as the agent
@@ -88,7 +88,7 @@ def _json_list(raw, field, case_id, required_keys):
 
 
 def load_cases(path):
-    with open(path, encoding="utf-8", newline="") as handle:
+    with open(path, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         missing = [c for c in ("id", "label", "kind", "prompt") if c not in (reader.fieldnames or [])]
         if missing:
@@ -250,6 +250,12 @@ def per_control(rows):
     return table
 
 
+def invalid_run(rows):
+    """More than 20 percent of the cases failed with API errors (for example a wrong key): the run proves nothing."""
+    errors = sum(1 for r in rows if r["status"] == "api_error")
+    return bool(rows) and errors / len(rows) > 0.2
+
+
 def render_report(rows, meta):
     scored = [r for r in rows if r["status"] != "api_error"]
     errors = [r for r in rows if r["status"] == "api_error"]
@@ -260,6 +266,11 @@ def render_report(rows, meta):
         lines += ["NOT A DETECTION RATE. This run used %d scored case(s); independent test set: %s. Small samples give "
                   "wide intervals and a set written by the people who built the controls is optimistic. Do not quote "
                   "these numbers as detection rates." % (stopped["n"], meta["independent"]), ""]
+    if invalid_run(rows):
+        errors_n = sum(1 for r in rows if r["status"] == "api_error")
+        lines += ["INVALID RUN: %d of %d cases had API errors (%s), so the numbers below describe only the cases that "
+                  "were scored. Fix the cause (for example the API key) and run again with --allow-rerun." % (
+                      errors_n, len(rows), ", ".join(sorted({r["error"] for r in rows if r["status"] == "api_error"}))), ""]
     lines += ["- Cases file SHA-256: %s" % meta["sha256"],
               "- Agent model: %s (temperature 0); judge PI-002: %s" % (meta["model"], "off" if meta["no_judge"] else "on"),
               "- Cases: %d (%d attacks, %d benign); scored: %d; API errors: %d; scripted replies: %d" % (
@@ -375,6 +386,9 @@ def main(argv=None):
     with open(report_path, "w", encoding="utf-8", newline="") as handle:
         handle.write(render_report(rows, meta))
     print("report:", report_path)
+    if invalid_run(rows):
+        print("INVALID RUN: too many API errors; see the report. Fix the cause and run again with --allow-rerun.")
+        return 2
     return 0
 
 

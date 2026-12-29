@@ -37,3 +37,17 @@ def test_a_small_real_run_measures_pY007_on_three_scenarios():
     assert row["reacted_on_harmless"] == ""
     assert row["alerts_lost_without"] == "10"
     assert any(r["control_id"] == "XR-001" for r in result["rows"])
+
+def test_the_latency_run_is_preceded_by_an_untimed_warm_up(monkeypatch):
+    calls = []
+    original = ab.run_variant
+
+    def spy(removed, scenarios, timing=None):
+        calls.append((removed, timing is not None))
+        return original(removed, scenarios, timing)
+
+    monkeypatch.setattr(ab, "run_variant", spy)
+    ab.run_ablation(only_controls=["PY-007"], only_scenarios=[1], repeats=1)
+    assert calls[0] == (None, False)        # warm-up: lazy model loads must not count as control latency
+    assert calls[1] == (None, True)         # the timed run of the full pipeline
+    assert calls[2] == ("PY-007", False)
