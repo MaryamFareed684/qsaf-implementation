@@ -1,4 +1,4 @@
-"""
+r"""
 tools/build_traceability.py
 
 Builds docs/traceability/control_register.csv, standards_mapping.csv and standards_gap_register.csv from the real

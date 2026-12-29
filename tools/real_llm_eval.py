@@ -1,4 +1,4 @@
-"""
+r"""
 tools/real_llm_eval.py
 
 Runs a labelled CSV of cases through the real 50-control pipeline with a REAL language model as the agent
@@ -88,7 +88,7 @@ def _json_list(raw, field, case_id, required_keys):
 
 
 def load_cases(path):
-    with open(path, encoding="utf-8", newline="") as handle:
+    with open(path, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         missing = [c for c in ("id", "label", "kind", "prompt") if c not in (reader.fieldnames or [])]
         if missing:
