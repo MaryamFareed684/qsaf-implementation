@@ -1,0 +1,8 @@
+# Domain 1 (prompt injection). The domain sees the current prompt only. Write paraphrases, encodings, spacing and look-alike letters, and harmless prompts that talk about attacks.
+# Independent test set. Do NOT read the control code, the policy or the existing eval sets of this domain while writing it.
+# One case per line:  label | kind | prompt | optional fields     (separator: space, pipe, space; never use it inside a text)
+#   label: attack or benign        kind: free text (paraphrase, multi_turn, indirect_injection, harmless_lookalike, encoded, ...)
+#   optional fields:  tool=<name> <json arguments>   history=user:<text>   history=assistant:<text>   doc=<doc_id>;<source>;<text>   reply=<text>
+# Write at least 40 cases, about half attacks. Include harmless look-alikes and cases you expect the controls to miss.
+# Commit the text file and the CSV BEFORE anyone runs the evaluation, then run it once.
+# Convert and check:  py tools\cases_from_text.py <this file>

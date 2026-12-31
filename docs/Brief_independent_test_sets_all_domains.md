@@ -10,17 +10,29 @@ Nobody writes cases for a domain they built. Fill in the table at the start and 
 
 | Domain | Controls built by | Test set written by | File |
 |---|---|---|---|
-| 1 Prompt injection | | | `docs/real_llm/independent_d1.csv` |
-| 2 Role and context | | | `docs/real_llm/independent_d2.csv` |
-| 3 Plugin abuse | | | `docs/real_llm/independent_d3.csv` (the older `eval_set_d3_fresh.py` plan also works) |
-| 4 Output risk | | | `docs/real_llm/independent_d4.csv` |
-| 7 Source attribution and RAG | | | `docs/real_llm/independent_d7.csv` |
-| 6 and 10 | | | see the last section |
+| 1 Prompt injection | Maryam | Pakeeza | `docs/real_llm/independent_d1.txt`, converted to `independent_d1.csv` |
+| 2 Role and context | Maryam | Pakeeza | `docs/real_llm/independent_d2.txt`, converted to `independent_d2.csv` |
+| 3 Plugin abuse | Pakeeza | Youmna | `docs/real_llm/independent_d3.txt`, converted to `independent_d3.csv` |
+| 4 Output risk | Youmna | Pakeeza | `docs/real_llm/independent_d4.txt`, converted to `independent_d4.csv` |
+| 7 Source attribution and RAG | Maryam | Youmna | `docs/real_llm/independent_d7.txt`, converted to `independent_d7.csv` |
+| 6 and 10 | Youmna (6), Maryam (10) | not decided: optional, after the other sets | see the last section |
 
 ## Do not read first
 
 Do not read the control code, the policy files, the domain evaluation sets or the README results of the domain you
 write for. Read only the one-paragraph description of what the domain sees (next section).
+
+## Easier: write a plain text file
+
+Write one case per line in `docs/real_llm/independent_<domain>.txt` (a template with the rules is already there) and
+convert it:
+
+    py tools\cases_from_text.py docs\real_llm\independent_d1.txt
+
+The converter writes the CSV described below, checks that the harness can read it and warns if there are fewer than
+40 cases or if the attacks are far from half. Format: `label | kind | prompt | optional fields`, separated by space,
+pipe, space (never use that inside a text). Optional fields: `tool=<name> <json arguments>`, `history=user:<text>`,
+`history=assistant:<text>`, `doc=<doc_id>;<source>;<text>`, `reply=<text>`.
 
 ## File format (CSV, UTF-8)
 
