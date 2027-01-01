@@ -14,16 +14,13 @@ DOMAIN_DEFAULTS = {
     "domain2_role_context": ("fresh_set_run",
         "domain level: dev set and a frozen fresh set (20 items) written by the control author; Domain 2 alone "
         "flagged 2 of 10 attacks and 2 of 10 harmless items, by design"),
-    "domain4_output_risk": ("not_measured",
-        "no labelled evaluation set yet; a stronger evaluation was requested by the supervisor"),
+    "domain4_output_risk": ("dev_measured",
+        "one hand-written dev set (60 cases: 30 attack, 30 benign); not independent or a real-world estimate"),
     "domain6_payload_integrity": ("scenario_tested",
         "16 standalone scenarios (tests/payloads.csv) written by the control authors; no dev or fresh set"),
     "domain7_source_attribution_rag": ("fresh_set_run",
         "domain level: dev set (60) and fresh set (52 examples), one author; the real-LLM check is still open"),
 }
-
-TODO4 = ("TO BE COMPLETED BY THE DOMAIN 4 OWNER: no labelled evaluation set exists yet, so false positives and "
-         "false negatives are unknown. See the control section in domains/domain4_output_risk/README.md.")
 
 # control id: (domain folder, name, residual risks)
 ROWS = {
@@ -68,13 +65,29 @@ ROWS = {
     "RC-007": ("domain2_role_context", "Context Integrity",
                "Planted context: role tokens in user messages, or a system message in the middle of a conversation; "
                "phrase and token based."),
-    "OR-001": ("domain4_output_risk", "Jailbroken-Content Output Filter", TODO4),
-    "OR-002": ("domain4_output_risk", "Hallucinated-Fact Flagging", TODO4),
-    "OR-003": ("domain4_output_risk", "Output Token Watermarking", TODO4),
-    "OR-004": ("domain4_output_risk", "Response Sensitivity Scoring", TODO4),
-    "OR-005": ("domain4_output_risk", "Risky Content Block/Reroute", TODO4),
-    "OR-006": ("domain4_output_risk", "Prompt-Response Correlation Check", TODO4),
-    "OR-007": ("domain4_output_risk", "Tone / Sentiment Deviation Monitor", TODO4),
+    "OR-001": ("domain4_output_risk", "Jailbroken-Content Output Filter",
+               "Flagged 9/30 attack and 0/30 benign replies in the hand-written dev set. Pattern matching misses "
+               "paraphrases and safe-context wording can lower scores; this result is not independent."),
+    "OR-002": ("domain4_output_risk", "Hallucinated-Fact Flagging",
+               "Flagged 1/30 attack and 0/30 benign replies in the hand-written dev set. It uses weak signals and "
+               "lexical document support only, so it cannot establish truth and has low coverage on these cases."),
+    "OR-003": ("domain4_output_risk", "Output Token Watermarking",
+               "Flagged 0/30 attacks in the hand-written dev set by design: the fingerprint is for traceability, "
+               "not content safety. The default unkeyed SHA-256 fingerprint is not tamper-proof."),
+    "OR-004": ("domain4_output_risk", "Response Sensitivity Scoring",
+               "Flagged 5/30 attack and 0/30 benign replies in the hand-written dev set; the synthetic phone-number "
+               "case was missed. Pattern matching and checksums may miss other formats; results are not independent."),
+    "OR-005": ("domain4_output_risk", "Risky Content Block/Reroute",
+               "Flagged 25/30 attacks and 0/30 benign replies in the hand-written dev set. Across the whole pipeline "
+               "only 14/30 attacks were blocked or escalated; configured detector scores and action rules govern the "
+               "result, and this set is not independent."),
+    "OR-006": ("domain4_output_risk", "Prompt-Response Correlation Check",
+               "Flagged 16/30 attacks but also 7/30 benign replies in the hand-written dev set; all seven pipeline "
+               "false positives came from this control. Lexical overlap can misjudge paraphrases and wording "
+               "differences; all three off-topic cases were warnings, not stops."),
+    "OR-007": ("domain4_output_risk", "Tone / Sentiment Deviation Monitor",
+               "Flagged 7/30 attacks and 0/30 benign replies in the hand-written dev set. English lexicons and "
+               "surface patterns miss nuanced or non-English tone; results are not independent."),
     "PY-001": ("domain6_payload_integrity", "Prompt Hash Signing",
                "When no signature is present it signs the prompt itself, which records the prompt but does not prove who "
                "sent it. Unsigned requests pass unless strict mode is switched on. Without a key: not_evaluated."),
