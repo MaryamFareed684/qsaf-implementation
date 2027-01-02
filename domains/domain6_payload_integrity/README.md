@@ -43,7 +43,8 @@ middleware, the nonce cache, the failure tracker and the hash chain).
    or in the evidence. The demos use a clearly FAKE key only when no real key is set.
 5. **Missing key is not a warning.** Without a usable key a control cannot judge anything, so it reports
    `not_evaluated` (risk 0) instead of `warn`. Where the policy says `on_missing_key: block` (PY-003 by default,
-   in enforce mode) it blocks. A key that is too short still warns, because that is a real misconfiguration.
+   in enforce mode) it blocks. With a key that is too short, PY-001 and PY-002 warn, PY-003 still blocks tool calls by
+   default, and PY-006 reports `not_evaluated`.
 6. **Evidence holds no secrets and no text.** Verdict evidence contains hashes, signatures, counts and reason
    codes, never the prompt, the reply, tool arguments or a key.
 7. **Verify-only for tool calls.** PY-003 never signs an unsigned call, because that would let a forged call
@@ -83,6 +84,8 @@ Tool calls in `ctx.tool_calls` are dictionaries with `name` (or `tool`), `argume
 - Risk: a forged or modified tool call, or an old one sent again.
 - Example: tool arguments changed by a router after signing are blocked; so is a replayed call.
 - Settings: `mode` (enforce or audit), `on_missing_key` (block by default), `nonce_ttl_seconds`, `max_nonces`.
+- Audit mode: a bad or unsigned call only warns. Without a usable key it never blocks (`not_evaluated`, or `warn`
+  for a short key).
 
 ### PY-004 Signature verification middleware (ingress)
 - Does: runs the shared verification over every signature present and gives the reason code of each failure.
@@ -91,8 +94,9 @@ Tool calls in `ctx.tool_calls` are dictionaries with `name` (or `tool`), `argume
 - Limit: if nothing is signed there is nothing to verify and it passes.
 
 ### PY-005 Nonce and replay control (ingress)
-- Does: rejects a missing or malformed nonce or timestamp, a request older than `max_age_seconds` (300), one more
-  than `max_future_skew_seconds` (30) in the future, and a nonce that was used before.
+- Does: rejects an incomplete or malformed nonce and timestamp, a request older than `max_age_seconds` (300), one
+  more than `max_future_skew_seconds` (30) in the future, and a nonce that was used before. A request with neither
+  a nonce nor a timestamp passes unless `require_replay_token` is true (default false).
 - Order: when a prompt signature is present it is verified before the nonce is remembered, so a forged request
   cannot use up a real user's nonce. Without a signature the token is accepted on a best-effort basis and the
   evidence says `authenticated: false`.
@@ -146,7 +150,8 @@ Tool calls in `ctx.tool_calls` are dictionaries with `name` (or `tool`), `argume
 - Tests: `py -m pytest domains\domain6_payload_integrity -q`
 - In the full pipeline: `py demo\demo_scenarios.py` (scenarios 8 and 10 use Domain 6) and
   `streamlit run dashboard\streamlit_app.py` (the Domain 6 tab).
-- Without `QSAF_SIGNING_KEY` the controls report `not_evaluated`; the demos set the FAKE demo key themselves.
+- Without `QSAF_SIGNING_KEY` the signing controls report `not_evaluated`, but PY-003 blocks tool calls by default;
+  the demos set the FAKE demo key themselves.
 
 ## 9. Shared pipeline integration
 
