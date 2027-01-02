@@ -50,7 +50,10 @@ Settings are in `config/policy.yaml`; shared code is in `common.py`.
 - `tests/test_domain8_demo_dashboard.py`: the demo and the dashboard tab.
 
 The scenarios were written by the builders of the controls. They show the rules work as written. They are not a
-detection rate, and there is no separate labelled dev set or independent set yet.
+detection rate, and there is no independent set yet.
+
+Dev set (`eval_set_d8.py`, 43 cases): 16 of 21 issues flagged, 1 of 22 benign flagged, 8 of 8 deletion checks
+correct. All wrong results are in DG-003. See `evaluation_report_dev.md`.
 
 ## 6. Known limitations
 
@@ -67,7 +70,9 @@ detection rate, and there is no separate labelled dev set or independent set yet
   layer would skip them, including the automatic deletion of sensitive data.
 - DG-004, 005 and 006 are on the `infra` layer, which `run_full_pipeline` does not call. A scheduler or the host
   must run them.
-- Still missing: a labelled dev set and report, tracker and traceability rows, persistent storage.
+- Tracker rows: `docs/control_tracker_domain8_rows.csv`. Standards: `docs/Domain8_alignment_mapping.md`.
+- Still missing: persistent storage, an independent set, and rows in the generated files once the domain joins the
+  pipeline.
 
 ## 8. Running it
 
